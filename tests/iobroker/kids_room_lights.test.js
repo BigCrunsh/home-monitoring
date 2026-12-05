@@ -153,3 +153,16 @@ test('reaction: a fault survives a script restart', () => {
     ctx.fire(PLAYROOM + '.2.PRESS_SHORT');
     assert.deepEqual(Object.keys(ctx.faults()), ['Clara Decke']);
 });
+
+// the playroom became a kid's room; Diagnose names the light after the room (owner, 2026-12-05)
+test('reaction: the former playroom ceiling lamp is reported under the room\'s new name', () => {
+    const ctx = load(reachable(PLAYROOM_LAMP));
+    ctx.fire(PLAYROOM + '.2.PRESS_SHORT');
+    ctx.elapse();
+    assert.deepEqual(Object.keys(ctx.faults()), ['Clea Decke']);
+});
+
+test('reaction: no light is reported under the old playroom name', () => {
+    const src = fs.readFileSync(path.join(IOB, 'kids_room_lights.js'), 'utf8');
+    assert.doesNotMatch(src, /Spielzimmer/);
+});

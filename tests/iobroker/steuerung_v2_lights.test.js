@@ -150,3 +150,27 @@ test('lights: the strip tiles switch the strip itself, not the whole room', () =
     assert.ok(targets.some((t) => t.kind === 'toggle' && t.oid === 'hue.0.Schreibtisch.on'));
     assert.ok(targets.some((t) => t.kind === 'toggle' && t.oid === 'hue.0.Regal.on'));
 });
+
+// the playroom is a kid's room now: its Hue room "Spielzimmer" was deleted and the ceiling lamp moved to
+// a new Hue room, so the tile tapped a room that no longer exists (owner, 2026-12-05)
+function lightTargets(states) {
+    const logged = [];
+    const ctx = loadSteuerung(states || {});
+    ctx.console.log = (m) => logged.push(String(m));
+    ctx.build();
+    return JSON.parse(logged.find((l) => l.startsWith('STEUERUNG_LAYOUT ')).slice('STEUERUNG_LAYOUT '.length));
+}
+
+test('lights: the former playroom tile switches the Hue room its ceiling lamp lives in now', () => {
+    assert.ok(lightTargets().some((t) => t.kind === 'toggle' && t.oid === 'hue.0.Cleas_Zimmer.on'));
+    assert.deepEqual(lightTile(loadSteuerung(lamp('Deckenlampe_', true, true)).build(), 'Clea Decke').cls, ['on']);
+});
+
+test('lights: no tile taps the deleted playroom Hue room any more', () => {
+    assert.ok(!lightTargets().some((t) => t.oid === 'hue.0.Spielzimmer.on'));
+    assert.doesNotMatch(loadSteuerung({}).build(), /Spiel.?zimmer/);
+});
+
+test('lights: the renamed tile still reads offline when its ceiling lamp has no power', () => {
+    assert.deepEqual(lightTile(loadSteuerung(lamp('Deckenlampe_', true, false)).build(), 'Clea Decke').cls, ['offline']);
+});

@@ -67,7 +67,7 @@ var LIGHTS = [
     ['Flur', 'hue.0.Flur.on', ['Flurlampe']],
     ['Büro', 'hue.0.Arbeitszimmerlicht.on', ['Arbeitszimmerlicht']],
     ['Keller', 'hue.0.Keller.on', ['Kellervorraumlicht']],
-    ['Spiel­zimmer', 'hue.0.Spielzimmer.on', ['Deckenlampe_']],
+    ['Clea Decke', 'hue.0.Cleas_Zimmer.on', ['Deckenlampe_']],
     ['Clara Decke', 'hue.0.Claras_Deckenlampe.on', ['Claras_Deckenlampe']],
     ['Schreib­tisch', 'hue.0.Schreibtisch.on', ['Schreibtisch']],
     ['Carlotta Decke', 'hue.0.Carlottas_Deckenlampe.on', ['Carlottas_Deckenlampe']],
