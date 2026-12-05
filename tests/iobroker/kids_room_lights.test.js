@@ -166,3 +166,20 @@ test('reaction: no light is reported under the old playroom name', () => {
     const src = fs.readFileSync(path.join(IOB, 'kids_room_lights.js'), 'utf8');
     assert.doesNotMatch(src, /Spielzimmer/);
 });
+
+// a light taken off the buttons can never clear its fault by a working press: on 2026-12-05 a long press
+// still went to the floor lamp that had been taken out, and its fault stayed red in Diagnose for good
+test('reaction: on start a fault for a light no button switches any more is dropped', () => {
+    const ctx = load({ [FAULTS]: JSON.stringify({ 'Carlotta Stehlampe': 1 }) });
+    assert.deepEqual(ctx.faults(), {});
+});
+
+test('reaction: dropping a stale fault keeps the faults of lights still on a button', () => {
+    const ctx = load({ [FAULTS]: JSON.stringify({ 'Carlotta Stehlampe': 1, 'Clara Decke': 2 }) });
+    assert.deepEqual(ctx.faults(), { 'Clara Decke': 2 });
+});
+
+test('reaction: an unreadable fault list on start is replaced by an empty one', () => {
+    const ctx = load({ [FAULTS]: 'not json' });
+    assert.deepEqual(ctx.faults(), {});
+});

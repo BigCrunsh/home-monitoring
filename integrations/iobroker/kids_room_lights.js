@@ -48,7 +48,16 @@ function press(light, on) {
     setTimeout(function () { checkReaction(light, on); }, REACTION_MS);
 }
 
+// a light taken off the buttons can never clear its fault with a working press
+function dropStaleFaults() {
+    var names = LIGHTS.map(function (light) { return light.name; });
+    var faults = loadFaults(), kept = {};
+    Object.keys(faults).forEach(function (name) { if (names.indexOf(name) >= 0) kept[name] = faults[name]; });
+    setState(FAULTS_ID, JSON.stringify(kept), true);
+}
+
 createState(FAULTS_ID, '{}', { type: 'string', role: 'json', desc: 'Kinderzimmer-Taster: Lichter, die auf den letzten Tastendruck nicht reagiert haben' });
+dropStaleFaults();
 // press events repeat the same value (true) on every press: change 'any', or only the first would count
 LIGHTS.forEach(function (light) {
     on({ id: light.button + UPPER + '.' + light.press, change: 'any', ack: true }, function () { press(light, true); });
