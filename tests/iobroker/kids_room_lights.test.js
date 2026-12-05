@@ -2,8 +2,8 @@
 // firmware of 2026-11-17 blocks plain HTTP, the CCU's built-in Hue integration (HTTP only) cannot switch
 // any Hue lamp: on 2026-11-20 every press reached the CCU and ran its LICHT_* program, and no lamp moved.
 // ioBroker talks to the bridge over HTTPS. Upper rocker = on, lower = off; in the two rooms with a light
-// strip the long press is the strip. 15 s after a press the lamp must be confirmed by the bridge in the pressed state, otherwise
-// the press is a fault that Diagnose reports ("reagiert nicht auf Taster") until a press works again.
+// strip the long press is the strip. 15 s after a press the lamp must be confirmed by the bridge in the
+// pressed state, otherwise the press is a fault that Diagnose reports ("reagiert nicht auf Taster") until a press works again.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,10 +12,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const IOB = path.join(__dirname, '..', '..', 'integrations', 'iobroker');
-const CLARA = 'hm-rpc.1.0019E2698C76C8', PLAYROOM = 'hm-rpc.1.0019E2698C76E3', CARLOTTA = 'hm-rpc.1.00085D899DB3AB';
+const CLARA = 'hm-rpc.1.0019E2698C76C8', PLAYROOM = 'hm-rpc.1.0019E2698C76E3';
 const CLARA_LAMP = 'hue.0.Claras_Deckenlampe', PLAYROOM_LAMP = 'hue.0.Deckenlampe_';
-const CARLOTTA_CEILING = 'hue.0.Carlottas_Deckenlampe';
-const CLARA_STRIP = 'hue.0.Schreibtisch', CARLOTTA_STRIP = 'hue.0.Regal';
 const FAULTS = 'javascript.0.light_button_faults';
 
 // states: {id: val} (ack true). ctx.fire(id) delivers a confirmed button event; ctx.elapse() runs the
@@ -50,6 +48,11 @@ function load(states) {
     return ctx;
 }
 const reachable = (lamp) => ({ [lamp + '.reachable']: true, [lamp + '.on']: false });
+// the script's own light list, so the newer tests carry no room or device names of their own
+const LIGHTS = Array.from(load({}).LIGHTS);
+const STRIPS = LIGHTS.filter((l) => l.press === 'PRESS_LONG_START');
+const ceilingOf = (strip) => LIGHTS.find((l) => l.button === strip.button && l.press === 'PRESS_SHORT');
+const WITHOUT_STRIP = LIGHTS.find((l) => l.press === 'PRESS_SHORT' && !STRIPS.some((s) => s.button === l.button));
 
 test('buttons: Clara\'s upper rocker switches her ceiling lamp on, the lower one off', () => {
     const ctx = load(reachable(CLARA_LAMP));
@@ -66,29 +69,29 @@ test('buttons: the playroom button switches the playroom ceiling lamp', () => {
 
 // the strips replaced the floor lamp in one room and were added in the other (owner, 2026-12-05)
 test('buttons: a long press switches the room\'s light strip, upper rocker on, lower off', () => {
-    const ctx = load(Object.assign(reachable(CLARA_STRIP), reachable(CARLOTTA_STRIP)));
-    ctx.fire(CLARA + '.2.PRESS_LONG_START');
-    ctx.fire(CLARA + '.1.PRESS_LONG_START');
-    ctx.fire(CARLOTTA + '.2.PRESS_LONG_START');
-    ctx.fire(CARLOTTA + '.1.PRESS_LONG_START');
-    assert.deepEqual(ctx.written, [
-        [CLARA_STRIP + '.on', true], [CLARA_STRIP + '.on', false],
-        [CARLOTTA_STRIP + '.on', true], [CARLOTTA_STRIP + '.on', false]
-    ]);
+    assert.equal(STRIPS.length, 2);
+    STRIPS.forEach((strip) => {
+        const ctx = load(reachable(strip.lamp));
+        ctx.fire(strip.button + '.2.PRESS_LONG_START');
+        ctx.fire(strip.button + '.1.PRESS_LONG_START');
+        assert.deepEqual(ctx.written, [[strip.lamp + '.on', true], [strip.lamp + '.on', false]]);
+    });
 });
 
 test('buttons: a short press still switches only the ceiling lamp, never the strip', () => {
-    const ctx = load(Object.assign(reachable(CARLOTTA_CEILING), reachable(CARLOTTA_STRIP)));
-    ctx.fire(CARLOTTA + '.2.PRESS_SHORT');
-    assert.deepEqual(ctx.written, [[CARLOTTA_CEILING + '.on', true]]);
+    const strip = STRIPS[0], ceiling = ceilingOf(strip);
+    const ctx = load(Object.assign(reachable(ceiling.lamp), reachable(strip.lamp)));
+    ctx.fire(strip.button + '.2.PRESS_SHORT');
+    assert.deepEqual(ctx.written, [[ceiling.lamp + '.on', true]]);
 });
 
 test('buttons: holding the rocker switches the strip once, not on every repeat', () => {
-    const ctx = load(reachable(CLARA_STRIP));
-    ctx.fire(CLARA + '.2.PRESS_LONG_START');
-    ctx.fire(CLARA + '.2.PRESS_LONG');
-    ctx.fire(CLARA + '.2.PRESS_LONG');
-    assert.deepEqual(ctx.written, [[CLARA_STRIP + '.on', true]]);
+    const strip = STRIPS[0];
+    const ctx = load(reachable(strip.lamp));
+    ctx.fire(strip.button + '.2.PRESS_LONG_START');
+    ctx.fire(strip.button + '.2.PRESS_LONG');
+    ctx.fire(strip.button + '.2.PRESS_LONG');
+    assert.deepEqual(ctx.written, [[strip.lamp + '.on', true]]);
 });
 
 test('buttons: no button switches the floor lamp that was taken out', () => {
@@ -103,8 +106,8 @@ test('buttons: a press event not confirmed by the device (ack=false) switches no
 });
 
 test('buttons: a long press on a button without a strip switches nothing', () => {
-    const ctx = load(reachable(PLAYROOM_LAMP));
-    ctx.fire(PLAYROOM + '.2.PRESS_LONG_START');
+    const ctx = load(reachable(WITHOUT_STRIP.lamp));
+    ctx.fire(WITHOUT_STRIP.button + '.2.PRESS_LONG_START');
     assert.deepEqual(ctx.written, []);
 });
 
@@ -124,11 +127,12 @@ test('reaction: a lamp still unconfirmed after the check is a fault named after 
 });
 
 test('reaction: a lamp the bridge reports in the other state is a fault', () => {
-    const ctx = load(reachable(CARLOTTA_STRIP));
-    ctx.fire(CARLOTTA + '.2.PRESS_LONG_START');
-    ctx.confirm(CARLOTTA_STRIP + '.on', false);
+    const strip = STRIPS[1];
+    const ctx = load(reachable(strip.lamp));
+    ctx.fire(strip.button + '.2.PRESS_LONG_START');
+    ctx.confirm(strip.lamp + '.on', false);
     ctx.elapse();
-    assert.deepEqual(Object.keys(ctx.faults()), ['Carlotta Regal']);
+    assert.deepEqual(Object.keys(ctx.faults()), [strip.name]);
 });
 
 test('reaction: an unreachable lamp (no power) is not a button fault', () => {
@@ -155,11 +159,11 @@ test('reaction: a fault survives a script restart', () => {
 });
 
 // the playroom became a kid's room; Diagnose names the light after the room (owner, 2026-12-05)
-test('reaction: the former playroom ceiling lamp is reported under the room\'s new name', () => {
-    const ctx = load(reachable(PLAYROOM_LAMP));
-    ctx.fire(PLAYROOM + '.2.PRESS_SHORT');
+test('reaction: the former playroom ceiling lamp is reported under its configured name', () => {
+    const ctx = load(reachable(WITHOUT_STRIP.lamp));
+    ctx.fire(WITHOUT_STRIP.button + '.2.PRESS_SHORT');
     ctx.elapse();
-    assert.deepEqual(Object.keys(ctx.faults()), ['Clea Decke']);
+    assert.deepEqual(Object.keys(ctx.faults()), [WITHOUT_STRIP.name]);
 });
 
 test('reaction: no light is reported under the old playroom name', () => {
@@ -170,13 +174,14 @@ test('reaction: no light is reported under the old playroom name', () => {
 // a light taken off the buttons can never clear its fault by a working press: on 2026-12-05 a long press
 // still went to the floor lamp that had been taken out, and its fault stayed red in Diagnose for good
 test('reaction: on start a fault for a light no button switches any more is dropped', () => {
-    const ctx = load({ [FAULTS]: JSON.stringify({ 'Carlotta Stehlampe': 1 }) });
+    const ctx = load({ [FAULTS]: JSON.stringify({ 'Alte Stehlampe': 1 }) });
     assert.deepEqual(ctx.faults(), {});
 });
 
 test('reaction: dropping a stale fault keeps the faults of lights still on a button', () => {
-    const ctx = load({ [FAULTS]: JSON.stringify({ 'Carlotta Stehlampe': 1, 'Clara Decke': 2 }) });
-    assert.deepEqual(ctx.faults(), { 'Clara Decke': 2 });
+    const kept = LIGHTS[0].name;
+    const ctx = load({ [FAULTS]: JSON.stringify({ 'Alte Stehlampe': 1, [kept]: 2 }) });
+    assert.deepEqual(ctx.faults(), { [kept]: 2 });
 });
 
 test('reaction: an unreadable fault list on start is replaced by an empty one', () => {

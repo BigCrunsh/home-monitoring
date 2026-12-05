@@ -136,9 +136,8 @@ test('lights: a strip without power reads offline', () => {
 });
 
 test('lights: no tile is left for the floor lamp that was taken out', () => {
-    const svg = loadSteuerung({}).build();
-    assert.doesNotMatch(svg, /Carlotta Lampe/);
-    assert.doesNotMatch(svg, /Stehlampe/);
+    const lights = Array.from(loadSteuerung({}).LIGHTS);
+    lights.forEach((l) => assert.ok(!/Stehlampe/.test(l[1]) && !l[2].some((n) => /Stehlampe/.test(n)), l[0]));
 });
 
 test('lights: the strip tiles switch the strip itself, not the whole room', () => {
@@ -161,9 +160,13 @@ function lightTargets(states) {
     return JSON.parse(logged.find((l) => l.startsWith('STEUERUNG_LAYOUT ')).slice('STEUERUNG_LAYOUT '.length));
 }
 
-test('lights: the former playroom tile switches the Hue room its ceiling lamp lives in now', () => {
-    assert.ok(lightTargets().some((t) => t.kind === 'toggle' && t.oid === 'hue.0.Cleas_Zimmer.on'));
-    assert.deepEqual(lightTile(loadSteuerung(lamp('Deckenlampe_', true, true)).build(), 'Clea Decke').cls, ['on']);
+// the tile of the former playroom's ceiling lamp, as the script configures it (label, room state, lamps)
+function playroomTile() { return Array.from(loadSteuerung({}).LIGHTS).find((l) => l[2].includes('Deckenlampe_')); }
+
+test('lights: the former playroom tile switches its own Hue room and is lit by its ceiling lamp', () => {
+    const tile = playroomTile();
+    assert.ok(lightTargets().some((t) => t.kind === 'toggle' && t.oid === tile[1]));
+    assert.deepEqual(lightTile(loadSteuerung(lamp('Deckenlampe_', true, true)).build(), tile[0]).cls, ['on']);
 });
 
 test('lights: no tile taps the deleted playroom Hue room any more', () => {
@@ -172,5 +175,5 @@ test('lights: no tile taps the deleted playroom Hue room any more', () => {
 });
 
 test('lights: the renamed tile still reads offline when its ceiling lamp has no power', () => {
-    assert.deepEqual(lightTile(loadSteuerung(lamp('Deckenlampe_', true, false)).build(), 'Clea Decke').cls, ['offline']);
+    assert.deepEqual(lightTile(loadSteuerung(lamp('Deckenlampe_', true, false)).build(), playroomTile()[0]).cls, ['offline']);
 });

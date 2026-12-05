@@ -128,22 +128,24 @@ test('the window closes three minutes after the reconnect', () => {
 // restarts no bridge, so the window above never opened and the kids' room ceiling lamp stayed on.
 // Its own return from no power opens the window too. Vitrine and Flurlampe hang off switched sockets:
 // powering them up there is meant to switch them on, so their return opens nothing.
-const CARLOTTA_POWER = 'hue.0.Carlottas_Deckenlampe.reachable';
+// the lamp the script guards against power cuts, read from the script so the test names no room
+const POWER_LAMP = load({}, 0).POWER_CUT_LAMPS[0];
+const POWER_ON = POWER_LAMP + '.on', POWER = POWER_LAMP + '.reachable';
 
 test('power cut: the ceiling lamp reported on when its power returns is switched off', () => {
-    const ctx = load({ [BRIDGE]: true, [CARLOTTA_POWER]: false, [CARLOTTA]: true }, 0);
+    const ctx = load({ [BRIDGE]: true, [POWER]: false, [POWER_ON]: true }, 0);
     ctx.at(60 * MIN);
-    ctx.fire(CARLOTTA_POWER, true, true);
-    assert.deepEqual(ctx.written, [[CARLOTTA, false]]);
+    ctx.fire(POWER, true, true);
+    assert.deepEqual(ctx.written, [[POWER_ON, false]]);
 });
 
 test('power cut: the ceiling lamp coming on just after its power returned is switched off', () => {
-    const ctx = load({ [BRIDGE]: true, [CARLOTTA_POWER]: false, [CARLOTTA]: false }, 0);
+    const ctx = load({ [BRIDGE]: true, [POWER]: false, [POWER_ON]: false }, 0);
     ctx.at(60 * MIN);
-    ctx.fire(CARLOTTA_POWER, true, true);
+    ctx.fire(POWER, true, true);
     ctx.at(60 * MIN + 5000);
-    ctx.fire(CARLOTTA, true, true);
-    assert.deepEqual(ctx.written, [[CARLOTTA, false]]);
+    ctx.fire(POWER_ON, true, true);
+    assert.deepEqual(ctx.written, [[POWER_ON, false]]);
 });
 
 test('power cut: a lamp on a switched socket coming back with its power stays on', () => {
@@ -158,24 +160,24 @@ test('power cut: a lamp on a switched socket coming back with its power stays on
 });
 
 test('power cut: the ceiling lamp losing its power switches nothing', () => {
-    const ctx = load({ [BRIDGE]: true, [CARLOTTA_POWER]: true, [CARLOTTA]: true }, 0);
+    const ctx = load({ [BRIDGE]: true, [POWER]: true, [POWER_ON]: true }, 0);
     ctx.at(60 * MIN);
-    ctx.fire(CARLOTTA_POWER, false, true);
+    ctx.fire(POWER, false, true);
     assert.deepEqual(ctx.written, []);
 });
 
 test('power cut: the ceiling lamp still off when its power returns gets no command', () => {
-    const ctx = load({ [BRIDGE]: true, [CARLOTTA_POWER]: false, [CARLOTTA]: false }, 0);
+    const ctx = load({ [BRIDGE]: true, [POWER]: false, [POWER_ON]: false }, 0);
     ctx.at(60 * MIN);
-    ctx.fire(CARLOTTA_POWER, true, true);
+    ctx.fire(POWER, true, true);
     assert.deepEqual(ctx.written, []);
 });
 
 test('power cut: switching the ceiling lamp on three minutes after its power returned is left alone', () => {
-    const ctx = load({ [BRIDGE]: true, [CARLOTTA_POWER]: false, [CARLOTTA]: false }, 0);
+    const ctx = load({ [BRIDGE]: true, [POWER]: false, [POWER_ON]: false }, 0);
     ctx.at(60 * MIN);
-    ctx.fire(CARLOTTA_POWER, true, true);
+    ctx.fire(POWER, true, true);
     ctx.at(63 * MIN + 1);
-    ctx.fire(CARLOTTA, true, true);
+    ctx.fire(POWER_ON, true, true);
     assert.deepEqual(ctx.written, []);
 });
