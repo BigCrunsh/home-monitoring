@@ -5,8 +5,8 @@
 // lamp, and eQ-3 ships no fix. The hue adapter talks to the bridge over HTTPS.
 //
 //   upper rocker (channel 2) = on, lower rocker (channel 1) = off
-//   Clara, Spielzimmer   short press → ceiling lamp
-//   Carlotta             short press → ceiling lamp, long press → floor lamp
+//   Clara, Carlotta   short press → ceiling lamp, long press → light strip
+//   Spielzimmer       short press → ceiling lamp
 //
 // A press that the bridge has not confirmed after REACTION_MS is a fault, published for Diagnose
 // (red row + Telegram) until a press on that light works again. A lamp without power (unreachable) is
@@ -18,7 +18,8 @@ var LIGHTS = [
     { name: 'Spielzimmer Decke', button: 'hm-rpc.1.0019E2698C76E3', press: 'PRESS_SHORT', lamp: 'hue.0.Deckenlampe_' },
     { name: 'Carlotta Decke', button: 'hm-rpc.1.00085D899DB3AB', press: 'PRESS_SHORT', lamp: 'hue.0.Carlottas_Deckenlampe' },
     // PRESS_LONG repeats while the rocker is held; PRESS_LONG_START fires once
-    { name: 'Carlotta Stehlampe', button: 'hm-rpc.1.00085D899DB3AB', press: 'PRESS_LONG_START', lamp: 'hue.0.Carlottas_Stehlampe' }
+    { name: 'Clara Schreibtisch', button: 'hm-rpc.1.0019E2698C76C8', press: 'PRESS_LONG_START', lamp: 'hue.0.Schreibtisch' },
+    { name: 'Carlotta Regal', button: 'hm-rpc.1.00085D899DB3AB', press: 'PRESS_LONG_START', lamp: 'hue.0.Regal' }
 ];
 // the hue adapter polls the bridge every 10 s; one poll plus margin
 var REACTION_MS = 15000;
