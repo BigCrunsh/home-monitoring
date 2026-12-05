@@ -24,8 +24,25 @@ var WINDOW_MS = 3 * 60 * 1000;
 var bridge = getState(BRIDGE);
 var reconnectedAt = bridge && bridge.val === true ? bridge.lc : 0;
 
+// A restart of the hue adapter alone also reconnects, but no lamp lost power (2026-12-05 10:00: the guard
+// fought someone switching a lamp on for three minutes). The adapter coming up just before the reconnect
+// marks it, unless the guard itself started as recently: then the Pi booted, maybe after a power cut.
+var HUE_ALIVE = 'system.adapter.hue.0.alive';
+var ADAPTER_START_MS = 60 * 1000;
+var startedAt = Date.now();
+function onlyTheAdapterRestarted(now) {
+    if (now - startedAt <= WINDOW_MS) return false;
+    var alive = getState(HUE_ALIVE);
+    return !!(alive && alive.val === true && now - alive.lc <= ADAPTER_START_MS);
+}
+
 on({ id: BRIDGE, change: 'ne', ack: true }, function (obj) {
-    if (obj.state.val === true) reconnectedAt = Date.now();
+    if (obj.state.val !== true) return;
+    if (onlyTheAdapterRestarted(Date.now())) {
+        console.log('[hue_startup_guard] the hue adapter restarted, the bridge did not: no window');
+        return;
+    }
+    reconnectedAt = Date.now();
 });
 
 var poweredAt = {};

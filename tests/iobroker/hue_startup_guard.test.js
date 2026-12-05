@@ -181,3 +181,53 @@ test('power cut: switching the ceiling lamp on three minutes after its power ret
     ctx.fire(POWER_ON, true, true);
     assert.deepEqual(ctx.written, []);
 });
+
+// A restart of the hue adapter alone also reconnects to the bridge, but no lamp lost power: on 2026-12-05
+// 10:00 the adapter restarted itself on finding new lamps, and for three minutes the guard switched the
+// ceiling lamp off twelve times while someone kept switching it on. A reconnect right after the adapter
+// itself came up is no bridge restart, unless the guard started just as recently (the Pi booted).
+const HUE_ALIVE = 'system.adapter.hue.0.alive';
+const GUARDED_ON = load({}, 0).GUARDED_LAMPS[0];   // read from the script, so the test names no room
+
+test('adapter restart: a lamp switched on right after the hue adapter restarted stays on', () => {
+    const ctx = load({ [BRIDGE]: true, [HUE_ALIVE]: true, [GUARDED_ON]: false }, 0);
+    ctx.at(60 * MIN);
+    ctx.fire(HUE_ALIVE, false, true);
+    ctx.fire(BRIDGE, false, true);
+    ctx.at(60 * MIN + 30 * 1000);
+    ctx.fire(HUE_ALIVE, true, true);
+    ctx.at(60 * MIN + 42 * 1000);
+    ctx.fire(BRIDGE, true, true);
+    ctx.at(61 * MIN + 30 * 1000);
+    ctx.fire(GUARDED_ON, true, true);
+    assert.deepEqual(ctx.written, []);
+});
+
+test('adapter restart: a bridge reconnect while the adapter has long been running still guards', () => {
+    const ctx = load({ [BRIDGE]: true, [HUE_ALIVE]: true, [GUARDED_ON]: false }, 0);
+    ctx.at(60 * MIN);
+    ctx.fire(BRIDGE, false, true);
+    ctx.at(62 * MIN);
+    ctx.fire(BRIDGE, true, true);
+    ctx.fire(GUARDED_ON, true, true);
+    assert.deepEqual(ctx.written, [[GUARDED_ON, false]]);
+});
+
+test('adapter restart: when the Pi booted, guard and adapter starting together still guard', () => {
+    const ctx = load({ [BRIDGE]: false, [HUE_ALIVE]: false, [GUARDED_ON]: false }, 0);
+    ctx.at(40 * 1000);
+    ctx.fire(HUE_ALIVE, true, true);
+    ctx.at(55 * 1000);
+    ctx.fire(BRIDGE, true, true);
+    ctx.fire(GUARDED_ON, true, true);
+    assert.deepEqual(ctx.written, [[GUARDED_ON, false]]);
+});
+
+test('adapter restart: without an adapter alive reading a reconnect still guards', () => {
+    const ctx = load({ [BRIDGE]: true, [GUARDED_ON]: false }, 0);
+    ctx.at(60 * MIN);
+    ctx.fire(BRIDGE, false, true);
+    ctx.fire(BRIDGE, true, true);
+    ctx.fire(GUARDED_ON, true, true);
+    assert.deepEqual(ctx.written, [[GUARDED_ON, false]]);
+});
