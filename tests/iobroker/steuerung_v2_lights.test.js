@@ -122,3 +122,31 @@ test('lights: the TV tile reads offline when both renamed light bars have no pow
     const ctx = loadSteuerung({ 'hue.0.TV-Bereich.on': true, ...lamp('TV-Licht_links', false, false), ...lamp('TV-Licht_rechts', false, false) });
     assert.deepEqual(lightTile(ctx.build(), 'TV').cls, ['offline']);
 });
+
+// two kids' rooms got a Hue light strip; the floor lamp in one of them was taken out (owner, 2026-12-05)
+test('lights: each light strip has its own tile, lit by the strip', () => {
+    const ctx = loadSteuerung({ ...lamp('Schreibtisch', true, true), ...lamp('Regal', true, true) });
+    const svg = ctx.build();
+    assert.deepEqual(lightTile(svg, 'Schreib\u00ADtisch').cls, ['on']);   // soft hyphen: breaks cleanly on the square
+    assert.deepEqual(lightTile(svg, 'Regal').cls, ['on']);
+});
+
+test('lights: a strip without power reads offline', () => {
+    assert.deepEqual(lightTile(loadSteuerung(lamp('Regal', true, false)).build(), 'Regal').cls, ['offline']);
+});
+
+test('lights: no tile is left for the floor lamp that was taken out', () => {
+    const svg = loadSteuerung({}).build();
+    assert.doesNotMatch(svg, /Carlotta Lampe/);
+    assert.doesNotMatch(svg, /Stehlampe/);
+});
+
+test('lights: the strip tiles switch the strip itself, not the whole room', () => {
+    const logged = [];
+    const ctx = loadSteuerung({});
+    ctx.console.log = (m) => logged.push(String(m));
+    ctx.build();
+    const targets = JSON.parse(logged.find((l) => l.startsWith('STEUERUNG_LAYOUT ')).slice('STEUERUNG_LAYOUT '.length));
+    assert.ok(targets.some((t) => t.kind === 'toggle' && t.oid === 'hue.0.Schreibtisch.on'));
+    assert.ok(targets.some((t) => t.kind === 'toggle' && t.oid === 'hue.0.Regal.on'));
+});

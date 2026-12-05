@@ -69,8 +69,9 @@ var LIGHTS = [
     ['Keller', 'hue.0.Keller.on', ['Kellervorraumlicht']],
     ['Spiel­zimmer', 'hue.0.Spielzimmer.on', ['Deckenlampe_']],
     ['Clara Decke', 'hue.0.Claras_Deckenlampe.on', ['Claras_Deckenlampe']],
+    ['Schreib­tisch', 'hue.0.Schreibtisch.on', ['Schreibtisch']],
     ['Carlotta Decke', 'hue.0.Carlottas_Deckenlampe.on', ['Carlottas_Deckenlampe']],
-    ['Carlotta Lampe', 'hue.0.Carlottas_Stehlampe.on', ['Carlottas_Stehlampe']]
+    ['Regal', 'hue.0.Regal.on', ['Regal']]
 ];
 // [label, on/off state, power state (W), icon]. HomeMatic plugs: .3.STATE + .6.POWER. Maxxi Akku is
 // the Shelly Plug S Gen3 metering the Maxxisun: solaredge_power.js mirrors its relay into
@@ -177,15 +178,14 @@ function gardenaTile(it, x, y, w, h) {
 // (first tap arms for 6 s, second tap reboots — a wall panel needs the guard).
 var CCU_ARM_MS = 6000, CCU_REBOOT_MS = 180000;
 var ccuArmUntil = 0, ccuRebootUntil = 0;
+// square like the lights: rebooting, armed for the second tap and offline all read as a red border
+// and icon, since the square has no status line
 function systemTile(it, x, y, w, h) {
     var now = Date.now();
-    var conn = sBool('hm-rpc.1.info.connection');
-    var cls = '', st = 'neu starten', col = LBL;
-    if (now < ccuRebootUntil) { cls = 'stop'; st = 'startet neu…'; col = RED; }
-    else if (now < ccuArmUntil) { cls = 'stop'; st = 'sicher? nochmal tippen'; col = RED; }
-    else if (!conn) { cls = 'stop'; st = 'offline'; col = RED; }
-    return { html: tileHtml(cls, pos(x, y, w, h), icoPower(col), 'CCU', st),
-        targets: [rnd({ kind: 'cmd', oid: 'javascript.0.ccu_restart_cmd', value: 'go', x: x, y: y, w: w, h: h })] };
+    var red = now < ccuRebootUntil || now < ccuArmUntil || !sBool('hm-rpc.1.info.connection');
+    var html = '<div class="tile sq' + (red ? ' stop' : '') + '" ' + pos(x, y, w, h) + '>'
+        + '<span class="ic">' + icoPower(red ? RED : LBL) + '</span><span class="cap">CCU</span></div>';
+    return { html: html, targets: [rnd({ kind: 'cmd', oid: 'javascript.0.ccu_restart_cmd', value: 'go', x: x, y: y, w: w, h: h })] };
 }
 // shutter tile: name + position on top, three Auf/50 %/Zu buttons below (each a write-target).
 // "Alle" moves every shutter in the house, so it gets the two-tap guard (arm → confirm).
@@ -247,14 +247,17 @@ function section(title, items, top, opts, render, allTargets) {
     return { html: html, nextY: top + cardH + SGAP };
 }
 
+// card width that holds exactly n square tiles: card padding + tiles + gaps (see section)
+function squaresCardW(n) { return 2 * 10 + n * 68 + (n - 1) * 8; }
+
 function build() {
     var y = 4, html = '', targets = [];
     // valve names read live from name_value; the red stop-all tile lives with its valves
     var GARDENA = VALVES.map(function (v) { return ['Ventil', v]; }).concat([['Stop', 'STOP']]);
-    // Lichter narrows to exactly its 12 squares (904px inner); the freed right end hosts SYSTEM
-    var LW = 924;
+    // Lichter narrows to exactly its squares; the freed right end hosts SYSTEM
+    var LW = squaresCardW(LIGHTS.length);
     var L = section('Lichter', LIGHTS, y, { x: PADX, w: LW, tileW: 68 }, lightTile, targets); html += L.html;
-    var S = section('System', [['CCU', 'CCU']], y, { x: PADX + LW + 8, w: W - 2 * PADX - LW - 8, cols: 1 }, systemTile, targets); html += S.html; y = L.nextY;
+    var S = section('System', [['CCU', 'CCU']], y, { x: PADX + LW + 8, w: W - 2 * PADX - LW - 8, tileW: 68 }, systemTile, targets); html += S.html; y = L.nextY;
     var R = section('Rollläden', SHUTTERS.concat([ROLL_ALL]), y, { cols: 6 }, shutterTile, targets); html += R.html; y = R.nextY;
     // Steckdosen (up to 5 squares, card exactly 392 wide) and Garten share the third band
     var PW = 392;

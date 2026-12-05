@@ -74,3 +74,34 @@ test('overlays: no overlay is left switching a state that no tile shows any more
         assert.ok(targets.some((t) => t.oid === o.oid && t.x === o.x && t.y === o.y), 'stale overlay ' + o.id + ' → ' + o.oid);
     });
 });
+
+// a 13th light tile (a second light strip) takes the room of the System card, so the CCU restart
+// becomes a 68 px square like the lights: state in border and icon colour, no status line (owner, 2026-12-05)
+const CCU_TILE = /<div class="tile sq([^"]*)"[^>]*><span class="ic">(<svg(?:(?!<\/svg>).)*<\/svg>)<\/span><span class="cap">CCU<\/span>(<span class="st">)?/;
+
+test('system: the CCU restart is a square tile without a status line', () => {
+    const { html, targets } = loadSteuerung({ 'hm-rpc.1.info.connection': true });
+    const m = html.match(CCU_TILE);
+    assert.ok(m, 'no square CCU tile');
+    assert.equal(m[3], undefined, 'square CCU tile carries a status line');
+    const ccu = targets.find((t) => t.oid === 'javascript.0.ccu_restart_cmd');
+    assert.deepEqual([ccu.w, ccu.h], [68, 68]);
+});
+
+test('system: a CCU without connection turns the square tile red', () => {
+    const m = loadSteuerung({ 'hm-rpc.1.info.connection': false }).html.match(CCU_TILE);
+    assert.ok(m, 'no square CCU tile');
+    assert.deepEqual(m[1].trim().split(/\s+/), ['stop']);
+    assert.match(m[2], /stroke="#A00629"/);
+});
+
+test('system: all light tiles and the CCU tile fit one band without overlapping', () => {
+    const { targets } = loadSteuerung();
+    const lights = targets.filter((t) => t.oid.startsWith('hue.0.'));
+    const ccu = targets.find((t) => t.oid === 'javascript.0.ccu_restart_cmd');
+    assert.equal(lights.length, 13);
+    const lastRight = Math.max(...lights.map((t) => t.x + t.w));
+    assert.ok(lastRight < ccu.x, 'CCU tile overlaps the lights');
+    assert.ok(ccu.x + ccu.w <= 1170, 'CCU tile runs off the grid');
+    lights.forEach((t) => assert.equal(t.y, ccu.y));
+});
