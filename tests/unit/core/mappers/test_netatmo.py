@@ -168,3 +168,97 @@ def test_to_measurements_invalid_data() -> None:
 
     # Assert
     assert len(points) == 0
+
+
+# Netatmo can deliver a module without a name (from 2025-12-30 on, the rain
+# gauge); the mapper dropped such modules, so no rain value was stored for
+# almost a year.
+def _station_with_module(module: dict[str, object]) -> list[dict[str, object]]:
+    return [
+        {
+            "_id": "station",
+            "module_name": "Station",
+            "type": "NAMain",
+            "modules": [module],
+        }
+    ]
+
+
+def test_to_measurements_unnamed_module_is_named_after_its_type() -> None:
+    """A module without a name is stored under its type's name."""
+    # Arrange
+    timestamp = datetime.now(UTC)
+    devices = _station_with_module(
+        {"_id": "rain-1", "type": "NAModule3", "dashboard_data": {"Rain": 0.4}}
+    )
+
+    # Act
+    points = NetatmoMapper.to_measurements(timestamp, devices)
+
+    # Assert
+    assert len(points) == 1
+    assert points[0].measurement == "weather_rain_mm"
+    assert points[0].tags == {
+        "module_name": "Regenmesser",
+        "device_id": "rain-1",
+        "type": "NAModule3",
+    }
+    assert points[0].fields == {"Rain": 0.4}
+
+
+def test_to_measurements_module_with_empty_name_is_named_after_its_type() -> None:
+    """An empty name counts as no name."""
+    # Arrange
+    timestamp = datetime.now(UTC)
+    devices = _station_with_module(
+        {
+            "_id": "wind-1",
+            "module_name": "",
+            "type": "NAModule2",
+            "dashboard_data": {"WindStrength": 7},
+        }
+    )
+
+    # Act
+    points = NetatmoMapper.to_measurements(timestamp, devices)
+
+    # Assert
+    assert [p.tags["module_name"] for p in points] == ["Windmesser"]
+
+
+def test_to_measurements_unnamed_module_of_unknown_type_uses_its_id() -> None:
+    """Without a name and a known type, the module id is the name."""
+    # Arrange
+    timestamp = datetime.now(UTC)
+    devices = _station_with_module(
+        {"_id": "odd-1", "type": "NAModuleX", "dashboard_data": {"Temperature": 3.0}}
+    )
+
+    # Act
+    points = NetatmoMapper.to_measurements(timestamp, devices)
+
+    # Assert
+    assert [p.tags["module_name"] for p in points] == ["odd-1"]
+
+
+def test_to_measurements_module_without_id_or_type_is_still_skipped() -> None:
+    """Id and type stay required: without them a point cannot be told apart."""
+    # Arrange
+    timestamp = datetime.now(UTC)
+    devices = [
+        {
+            "_id": "station",
+            "module_name": "Station",
+            "type": "NAMain",
+            "modules": [
+                {"type": "NAModule3", "dashboard_data": {"Rain": 1.0}},
+                {"_id": "rain-2", "dashboard_data": {"Rain": 1.0}},
+            ],
+        }
+    ]
+
+    # Act
+    points = NetatmoMapper.to_measurements(timestamp, devices)
+
+    # Assert
+    assert points == []

@@ -25,6 +25,17 @@ class NetatmoMapper(BaseMapper):
         "GustAngle": ("weather_gustangle_angles", "GustAngle"),
     }
 
+    # Netatmo may deliver a module without a name (the rain gauge from 2025-12-30
+    # on); it is then stored under its type's name, which keeps the series the
+    # module was named into before
+    TYPE_NAMES: ClassVar[dict[str, str]] = {
+        "NAMain": "Basisstation",
+        "NAModule1": "Außenmodul",
+        "NAModule2": "Windmesser",
+        "NAModule3": "Regenmesser",
+        "NAModule4": "Innenmodul",
+    }
+
     @staticmethod
     def to_measurements(
         timestamp: datetime,
@@ -72,10 +83,9 @@ class NetatmoMapper(BaseMapper):
         """Process individual device/module data into measurements."""
         measurements: list[Measurement] = []
 
-        # Check required fields
-        required_keys = ["_id", "type", "module_name"]
-        if not all(key in device for key in required_keys):
+        if "_id" not in device or "type" not in device:
             return measurements
+        module_name = NetatmoMapper._module_name(device)
 
         # Process dashboard data (sensor readings)
         if "dashboard_data" in device:
@@ -93,7 +103,7 @@ class NetatmoMapper(BaseMapper):
                         Measurement(
                             measurement=measurement_name,
                             tags={
-                                "module_name": device["module_name"],
+                                "module_name": module_name,
                                 "device_id": device["_id"],
                                 "type": device["type"],
                             },
@@ -108,7 +118,7 @@ class NetatmoMapper(BaseMapper):
                 Measurement(
                     measurement="weather_system_battery_percentage",
                     tags={
-                        "module_name": device["module_name"],
+                        "module_name": module_name,
                         "device_id": device["_id"],
                         "type": device["type"],
                     },
@@ -118,3 +128,11 @@ class NetatmoMapper(BaseMapper):
             )
 
         return measurements
+
+    @staticmethod
+    def _module_name(device: Mapping[str, Any]) -> str:
+        """The module's own name, else its type's name, else its id."""
+        name = device.get("module_name")
+        if name:
+            return str(name)
+        return NetatmoMapper.TYPE_NAMES.get(device["type"], str(device["_id"]))
