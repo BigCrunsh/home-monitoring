@@ -43,9 +43,16 @@ function checkReaction(light, on) {
     if (power && power.val === false) return;
     setFault(light.name, !reacted(light, on));
 }
+// a second press on the same lamp before the check supersedes the first: on and off again 8 s apart
+// (2026-12-14) made the first check find the lamp off and report a fault the lamp never had
+var latestPress = {};
 function press(light, on) {
+    var seq = (latestPress[light.lamp] || 0) + 1;
+    latestPress[light.lamp] = seq;
     setState(light.lamp + '.on', on);
-    setTimeout(function () { checkReaction(light, on); }, REACTION_MS);
+    setTimeout(function () {
+        if (latestPress[light.lamp] === seq) checkReaction(light, on);
+    }, REACTION_MS);
 }
 
 // a light taken off the buttons can never clear its fault with a working press

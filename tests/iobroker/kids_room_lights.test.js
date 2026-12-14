@@ -188,3 +188,51 @@ test('reaction: an unreadable fault list on start is replaced by an empty one', 
     const ctx = load({ [FAULTS]: 'not json' });
     assert.deepEqual(ctx.faults(), {});
 });
+
+// on then off within the 15 s check (2026-12-14 07:15: 8 s apart): the first check found the lamp off,
+// reported "reagiert nicht", and the second check reported "wieder ok" seconds later, although the lamp
+// followed both presses. Only the latest press on a lamp is checked.
+// every fault list the script publishes; Diagnose alerts on each one, so a fault that is gone again
+// seconds later still sends "reagiert nicht" and "wieder ok"
+function recordFaults(ctx) {
+    const published = [];
+    const setState = ctx.setState;
+    ctx.setState = (id, val, ack) => {
+        if (id === FAULTS) published.push(JSON.parse(val));
+        setState(id, val, ack);
+    };
+    return published;
+}
+
+test('reaction: on and off again before the check publishes no fault when the lamp followed both', () => {
+    const light = LIGHTS[0];
+    const ctx = load(reachable(light.lamp));
+    const published = recordFaults(ctx);
+    ctx.fire(light.button + '.2.' + light.press);
+    ctx.confirm(light.lamp + '.on', true);
+    ctx.fire(light.button + '.1.' + light.press);
+    ctx.confirm(light.lamp + '.on', false);
+    ctx.elapse();
+    assert.ok(published.every((f) => Object.keys(f).length === 0), JSON.stringify(published));
+});
+
+test('reaction: a lamp that ignored the last of two quick presses is still a fault', () => {
+    const light = LIGHTS[0];
+    const ctx = load(reachable(light.lamp));
+    ctx.fire(light.button + '.2.' + light.press);
+    ctx.confirm(light.lamp + '.on', true);
+    ctx.fire(light.button + '.1.' + light.press);
+    ctx.confirm(light.lamp + '.on', true);
+    ctx.elapse();
+    assert.deepEqual(Object.keys(ctx.faults()), [light.name]);
+});
+
+test('reaction: a quick press on another lamp does not cancel the first lamp\'s check', () => {
+    const first = LIGHTS[0], other = LIGHTS.find((l) => l.lamp !== first.lamp);
+    const ctx = load(Object.assign(reachable(first.lamp), reachable(other.lamp)));
+    ctx.fire(first.button + '.2.' + first.press);
+    ctx.fire(other.button + '.2.' + other.press);
+    ctx.confirm(other.lamp + '.on', true);
+    ctx.elapse();
+    assert.deepEqual(Object.keys(ctx.faults()), [first.name]);
+});
