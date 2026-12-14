@@ -34,10 +34,28 @@ function loadKlima(curves) {
     return ctx;
 }
 
-test('rooms: Bungalow Lübkowsee indoor + outdoor join the end of the list', () => {
+// two indoor modules (bath, bedroom) joined the bungalow station on 2026-12-14 (owner); the bungalow rows
+// stay together at the end, the outdoor row last
+const LUEB_BATH = LUEB + '.03-00-00-10-7a-2c', LUEB_BEDROOM = LUEB + '.03-00-00-10-a7-34';
+
+test('rooms: the Bungalow Lübkowsee rows close the list, indoor rooms first, outdoor last', () => {
     const ctx = loadKlima();
-    const last = JSON.parse(JSON.stringify(ctx.ROOMS.slice(-2)));
-    assert.deepEqual(last, [['Bungalow', LUEB], ['Lübkowsee', LUEB + '.02-00-00-c3-99-18']]);
+    const last = JSON.parse(JSON.stringify(ctx.ROOMS.slice(-4)));
+    assert.deepEqual(last.map((r) => r[1]), [LUEB, LUEB_BATH, LUEB_BEDROOM, LUEB + '.02-00-00-c3-99-18']);
+});
+
+test('curves: the two new bungalow rooms are queried by their own hardware addresses', () => {
+    const ctx = loadKlima();
+    ctx.fetchSparks();
+    assert.ok(ctx.queries.some((q) => q.includes("device_id='03:00:00:10:7a:2c'")));
+    assert.ok(ctx.queries.some((q) => q.includes("device_id='03:00:00:10:a7:34'")));
+});
+
+test('rooms: a new bungalow room without any reading yet shows dashes, never NaN or null', () => {
+    const ctx = loadKlima();
+    const html = ctx.buildRoom('Bad', LUEB_BATH);
+    assert.doesNotMatch(html, /NaN|null|undefined/);
+    assert.match(html, /–/);
 });
 
 // an outdoor-module row: no CO₂; pressure + trend come from the base station
@@ -115,7 +133,7 @@ test('curves: a device with fewer than two points gets no curve', () => {
 
 test('rooms: the room grid has exactly one row per room', () => {
     const ctx = loadKlima();
-    const rows = Number(ctx.CSS_BASE.match(/\.rooms\{[^}]*grid-template-rows:repeat\((\d+),1fr\)/)[1]);
+    const rows = Number(ctx.CSS_BASE.match(/\.rooms\{[^}]*grid-template-rows:repeat\((\d+),(?:minmax\(0,1fr\)|1fr)\)/)[1]);
     assert.equal(rows, ctx.ROOMS.length);
 });
 

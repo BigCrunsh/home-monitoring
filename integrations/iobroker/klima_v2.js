@@ -49,23 +49,23 @@ var CSS_BASE = `
 .mv2 .h-line{display:flex; align-items:center; gap:var(--s2); font-size:var(--t-label); color:var(--muted)}
 .mv2 .h-line b{color:var(--text); font-weight:600; font-size:var(--t-sub)}
 
-/* ROOMS (expanded) — main_v2's Room component, compacted to fit 8 rooms: name over the operational
+/* ROOMS (expanded) — main_v2's Room component, compacted to fit 10 rooms: name over the operational
    line, humidity over CO₂ stacked beside the temperature, the 24 h curve + heute-min/max strip beneath */
-.mv2 .rooms{flex:1; display:grid; grid-template-rows:repeat(8,1fr); gap:3px}
-.mv2 .room{display:grid; grid-template-columns:auto 1fr auto auto; grid-template-rows:auto auto auto; column-gap:var(--s2); row-gap:0; align-items:center; background:var(--bg); border-radius:var(--r3); padding:2px var(--s3); min-height:0; overflow:hidden}
-.mv2 .thermo{grid-column:1; grid-row:1 / 3; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center}
-.mv2 .room .name{grid-column:2; grid-row:1; font-size:16px; font-weight:600; line-height:1.05; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0}
-.mv2 .room .op{grid-column:2; grid-row:2; display:flex; align-items:center; gap:var(--s2); font-size:var(--t-cap); font-weight:500; color:var(--muted); white-space:nowrap}
+.mv2 .rooms{flex:1; display:grid; grid-template-rows:repeat(10,minmax(0,1fr)); gap:3px}
+.mv2 .room{display:grid; grid-template-columns:auto 1fr auto auto; grid-template-rows:auto auto auto; column-gap:var(--s2); row-gap:0; align-items:center; background:var(--bg); border-radius:var(--r3); padding:1px var(--s3); min-height:0; overflow:hidden}
+.mv2 .thermo{grid-column:1; grid-row:1 / 3; width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center}
+.mv2 .room .name{grid-column:2; grid-row:1; font-size:15px; font-weight:600; line-height:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0}
+.mv2 .room .op{grid-column:2; grid-row:2; display:flex; align-items:center; gap:var(--s2); font-size:var(--t-cap); line-height:1.1; font-weight:500; color:var(--muted); white-space:nowrap}
 .mv2 .room .op .batt{display:flex; align-items:center; gap:3px}
-.mv2 .room .env{grid-column:3; grid-row:1 / 3; display:flex; flex-direction:column; align-items:flex-end; gap:1px; font-size:13px; white-space:nowrap}
+.mv2 .room .env{grid-column:3; grid-row:1 / 3; display:flex; flex-direction:column; align-items:flex-end; gap:0; font-size:12px; line-height:1.15; white-space:nowrap}
 .mv2 .room .env .ln{display:flex; align-items:center; gap:3px}
 .mv2 .room .env .un{color:var(--muted); font-weight:500}
-.mv2 .room .temp{grid-column:4; grid-row:1 / 3; justify-self:end; min-width:76px; text-align:right; font-size:29px; font-weight:600; line-height:.9; white-space:nowrap}
-.mv2 .room .mmx{display:flex; align-items:center; gap:6px; font-size:var(--t-cap); color:var(--muted); white-space:nowrap; margin-left:auto}
+.mv2 .room .temp{grid-column:4; grid-row:1 / 3; justify-self:end; min-width:72px; text-align:right; font-size:27px; font-weight:600; line-height:.9; white-space:nowrap}
+.mv2 .room .mmx{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); white-space:nowrap; margin-left:auto}
 .mv2 .room .mmx b{color:var(--text); font-weight:600}
 /* 24h temperature sparkline — what makes the Klima room out-earn the overview card */
-.mv2 .room .spark{grid-column:1 / 5; grid-row:3; display:flex; align-items:center; gap:var(--s2); margin-top:1px; padding-top:1px; border-top:1px solid var(--border)}
-.mv2 .room .spark .lab{font-size:var(--t-cap); color:var(--mute); flex:none}
+.mv2 .room .spark{grid-column:1 / 5; grid-row:3; display:flex; align-items:center; gap:var(--s2); line-height:1.1; margin-top:1px; padding-top:0; border-top:1px solid var(--border)}
+.mv2 .room .spark .lab{font-size:11px; color:var(--mute); flex:none}
 
 /* 6-TAGE VORHERSAGE */
 .mv2 .fc{flex:1; display:flex; flex-direction:column}
@@ -129,6 +129,8 @@ var ROOMS = [
     ['Studio', NB2],
     ['Dachterrasse', NB2 + '.02-00-00-c2-7e-7c'],
     ['Bungalow', NB3],
+    ['Bungalow Bad', NB3 + '.03-00-00-10-7a-2c'],
+    ['Bungalow Schlafz.', NB3 + '.03-00-00-10-a7-34'],   // the full word does not fit the row
     ['Lübkowsee', NB3 + '.02-00-00-c3-99-18']
 ];
 var INFLUX = 'influxdb.0';
@@ -283,7 +285,7 @@ function buildRoom(name, module) {
     // bottom strip: 24h sparkline (from home_monitoring InfluxDB) + today min/max + trend
     var sv = SPARK[deviceId(module)];
     h += '<div class="spark">'
-        + (sv && sv.length > 1 ? '<span class="lab">24 h</span>' + sparkline(sv, 175, 12, cc) : '')
+        + (sv && sv.length > 1 ? '<span class="lab">24 h</span>' + sparkline(sv, 175, 10, cc) : '')
         + '<div class="mmx">' + trendArrow(tr, cc)
         + '<span>heute <b>' + (tmin != null ? Math.round(tmin) : '–') + '°</b>/<b>' + (tmax != null ? Math.round(tmax) : '–') + '°</b></span></div></div>';
     return h + '</div>';
