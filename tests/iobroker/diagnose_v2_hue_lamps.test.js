@@ -16,7 +16,7 @@ const DAY = 86400000;
 const RealDate = Date;
 const BUERO = 'hue.0.Arbeitszimmerlicht';
 
-// objects: {id: {name, role}}; states: {id: val}, stamped with ts = lc = load time.
+// objects: {id: {name, role, native?, ts?}}; states: {id: val}, stamped with ts = lc = load time.
 // ctx.advance(ms) moves the script's clock forward, so a state set at load "changed" ms ago.
 function loadDiagnose(objects, states) {
     let offset = 0;
@@ -32,7 +32,7 @@ function loadDiagnose(objects, states) {
         console: { log() {} },
         getState: (id) => st[id] || null,
         existsState: (id) => id in st,
-        getObject: (id) => (id in objects ? { common: { name: objects[id].name, role: objects[id].role } } : null),
+        getObject: (id) => (id in objects ? { common: { name: objects[id].name, role: objects[id].role }, native: objects[id].native || {}, ts: objects[id].ts } : null),
         getEnums: () => [],
         $: (sel) => {
             const glob = sel.match(/id=([^\]]+)\]/)[1];
@@ -126,3 +126,43 @@ test('hue lamps: the summary asks to check a device', () => {
 
 // the Geräte card as publish renders it: devices found afresh, then drawn
 function card(ctx) { return ctx.buildDevices(ctx.refreshDevices()); }
+
+// Renaming a lamp in Hue leaves its old object behind (the hue adapter creates the new name and keeps the
+// old one, both with the same bridge light id). The old object's reachable state froze at its last value:
+// a lamp renamed on 2026-11-21 showed "offline seit 34 Tg" under its old name while it was shining.
+// Of the objects sharing a bridge id only the one the adapter updated last is the lamp.
+const CABINET = 'hue.0.Cabinet_light', CABINET_OLD = 'hue.0.Cabnet_light';
+const lamp = (name, id, ts) => ({ name, role: 'light.dimmer', native: { id }, ts });
+
+test('hue lamps: the old object of a renamed lamp is not reported offline', () => {
+    const ctx = loadDiagnose(
+        { [CABINET]: lamp('Cabinet light', '9', 2000), [CABINET_OLD]: lamp('Cabnet light', '9', 1000) },
+        { [CABINET + '.reachable']: true, [CABINET_OLD + '.reachable']: false }
+    );
+    ctx.advance(34 * DAY);
+    ctx.publish();
+    assert.doesNotMatch(card(ctx), /Cabnet light/);
+    assert.deepEqual(texts(ctx), []);
+});
+
+test('hue lamps: the current object of a renamed lamp is still reported when it is gone a month', () => {
+    const ctx = loadDiagnose(
+        { [CABINET]: lamp('Cabinet light', '9', 2000), [CABINET_OLD]: lamp('Cabnet light', '9', 1000) },
+        { [CABINET + '.reachable']: false, [CABINET_OLD + '.reachable']: false }
+    );
+    ctx.advance(31 * DAY);
+    ctx.publish();
+    assert.match(card(ctx), /<span class="nm">Cabinet light<\/span><span class="ag" style="color:[^"]+">offline seit 31 Tg</);
+    assert.doesNotMatch(card(ctx), /Cabnet light/);
+});
+
+test('hue lamps: two different lamps gone a month are both reported', () => {
+    const ctx = loadDiagnose(
+        { [CABINET]: lamp('Cabinet light', '9', 2000), [BUERO]: lamp('Arbeitszimmerlicht', '3', 1000) },
+        { [CABINET + '.reachable']: false, [BUERO + '.reachable']: false }
+    );
+    ctx.advance(31 * DAY);
+    ctx.publish();
+    assert.match(card(ctx), /Cabinet light/);
+    assert.match(card(ctx), /Arbeitszimmerlicht/);
+});

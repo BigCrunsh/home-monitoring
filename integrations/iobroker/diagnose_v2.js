@@ -365,13 +365,23 @@ function enumerateBatteryDevices() {
         if (obj) HUE_REMOTES.push({ id: dev, name: nameOf(obj, dev.split('.').pop()) });
     });
     // remotes and switches (role ZLLSwitch) carry a reachable flag too; only light channels are lamps
+    // A lamp renamed in Hue leaves its old object behind with the same bridge light id and a frozen
+    // reachable state (2026-12-21: "offline seit 34 Tg" under the old name of a shining lamp). Of the
+    // objects sharing a bridge id, the one the adapter updated last is the lamp.
+    var newestByBridgeId = {};
     HUE_LAMPS = [];
     $('state[id=hue.0.*.reachable]').each(function (id) {
         if (!existsState(id)) return;   // ghost lamps keep the object without a state
         var dev = id.replace(/\.reachable$/, '');
         var obj = getObject(dev);
-        if (obj && /^light/.test(String(obj.common && obj.common.role))) HUE_LAMPS.push({ id: dev, name: nameOf(obj, dev.split('.').pop()).trim() });
+        if (!obj || !/^light/.test(String(obj.common && obj.common.role))) return;
+        var lamp = { id: dev, name: nameOf(obj, dev.split('.').pop()).trim() };
+        var bridgeId = obj.native && obj.native.id;
+        if (!bridgeId) { HUE_LAMPS.push(lamp); return; }
+        var seen = newestByBridgeId[bridgeId];
+        if (!seen || (obj.ts || 0) > seen.ts) newestByBridgeId[bridgeId] = { ts: obj.ts || 0, lamp: lamp };
     });
+    Object.keys(newestByBridgeId).forEach(function (bridgeId) { HUE_LAMPS.push(newestByBridgeId[bridgeId].lamp); });
 }
 // the adapter writes reachable only when it changes, so lc is when the lamp went unreachable
 function hueUnreachableMs(lamp) {
