@@ -11,6 +11,7 @@ from home_monitoring.services.base_service import BaseService
 from home_monitoring.services.tibber import aggregation, collection
 
 import tibber
+from tibber.home import TibberHome
 
 
 class ConsumptionData(TypedDict):
@@ -22,6 +23,17 @@ class ConsumptionData(TypedDict):
     cost: float
     unit_price: float
     currency: str
+
+
+def select_home(connection: tibber.Tibber) -> TibberHome | None:
+    """Return the home to read, None when the account has none.
+
+    The library calls a home active only while its contract status is "running",
+    but Tibber sets a cancelled contract to "ended" weeks before the last day of
+    delivery and keeps serving prices until then.
+    """
+    homes = connection.get_homes() or connection.get_homes(only_active=False)
+    return homes[0] if homes else None
 
 
 class TibberService(BaseService):
@@ -65,11 +77,10 @@ class TibberService(BaseService):
         )
         try:
             await connection.update_info()
-            homes = connection.get_homes()
-            if not homes:
+            home = select_home(connection)
+            if home is None:
                 self._logger.warning("no_homes_found")
                 return []
-            home = homes[0]
             await home.update_info()
             measurements = await collection.collect_monthly_history(
                 home, months=months, now=datetime.now(UTC)
@@ -106,12 +117,11 @@ class TibberService(BaseService):
 
             self._logger.debug("connected_to_tibber", name=connection.name)
 
-            homes = connection.get_homes()
-            if not homes:
+            home = select_home(connection)
+            if home is None:
                 self._logger.warning("no_homes_found")
                 return
 
-            home = homes[0]
             await home.update_info()
             self._logger.debug("got_home_data", address=home.address1)
 
