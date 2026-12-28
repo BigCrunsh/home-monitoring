@@ -35,7 +35,7 @@ const row = { min: 1.6, max: 2.1, p20: 1.7, p50: 1.8, p80: 1.95 };
 test('writes min/max/p20/p50/p80 for both fuels from the query result', () => {
     const t = load(() => ({ result: [[row]] }));
     t.runStartup();
-    for (const fuel of ['e5', 'diesel']) {
+    for (const fuel of ['e10', 'diesel']) {
         for (const stat of ['min', 'max', 'p20', 'p50', 'p80']) {
             assert.deepEqual(t.written.filter(([id]) => id === `${BASE}.${fuel}_${stat}`), [[`${BASE}.${fuel}_${stat}`, row[stat]]]);
         }
@@ -87,4 +87,12 @@ test('refreshes every 30 minutes', () => {
     const t = load(() => ({ result: [[row]] }));
     assert.equal(t.schedules.length, 1);
     assert.equal(t.schedules[0].cron, '1,31 * * * *');
+});
+
+test('E5 is no longer queried or written: the dashboard shows E10', () => {
+    const queries = [];
+    const t = load((q) => { queries.push(q); return { result: [[row]] }; });
+    t.runStartup();
+    assert.ok(!queries.some((q) => q.includes('"e5"')));
+    assert.ok(!t.written.concat(t.created.map((c) => [c.id])).some(([id]) => id.includes('.e5_')));
 });

@@ -111,7 +111,7 @@ var CSS_BASE = `
 .mv2 .spectrum .mmrow{display:flex; justify-content:space-between; font-size:var(--t-cap)}
 .mv2 .spectrum .mmrow .lo{color:var(--green)} .mv2 .spectrum .mmrow .hi{color:var(--red)}
 
-/* TANKEN — Diesel & E5 side by side (split by a vertical divider); per fuel: name + price on one row,
+/* TANKEN — Diesel & E10 side by side (split by a vertical divider); per fuel: name + price on one row,
    shared spectrum bar below (same component as Strompreis). */
 .mv2 .tanken{padding-top:var(--s2); padding-bottom:var(--s4)}
 .mv2 .tanken .fuels{flex:1; display:grid; grid-template-columns:1fr 1fr; gap:var(--s3); align-items:stretch}
@@ -444,7 +444,7 @@ function buildFuel(name, feedOid, base) {
 function buildTanken() {
     return '<div class="card tanken"><div class="card-body"><div class="fuels">'
         + buildFuel('Diesel', 'tankerkoenig.0.stations.1.diesel.feed', 'javascript.0.tankerkoenig_quantiles.diesel')
-        + buildFuel('E5', 'tankerkoenig.0.stations.1.e5.feed', 'javascript.0.tankerkoenig_quantiles.e5')
+        + buildFuel('E10', 'tankerkoenig.0.stations.1.e10.feed', 'javascript.0.tankerkoenig_quantiles.e10')
         + '</div></div></div>';
 }
 
@@ -739,7 +739,7 @@ ROOMS.forEach(function (r) {
 });
 VC_CLIM.triggers.concat([
  EN + 'sunrise', EN + 'sunset', EN + 'moonrise', EN + 'moonset', EN + 'moon_phase',
- 'tankerkoenig.0.stations.1.diesel.feed', 'tankerkoenig.0.stations.1.e5.feed', 'ical.0.data.table']).forEach(function (id) {
+ 'tankerkoenig.0.stations.1.diesel.feed', 'tankerkoenig.0.stations.1.e10.feed', 'ical.0.data.table']).forEach(function (id) {
     on({ id: id, change: 'ne' }, publish);
 });
 ['power_production', 'power_maxxisun', 'power_feedin', 'power_purchased', 'power_consumption', 'rate_autarky', 'rate_selfconsumption', 'power_data_stale'].forEach(function (s) {
@@ -749,7 +749,7 @@ VC_CLIM.triggers.concat([
  EN + 'tibber_states.energy_price_euro_min', EN + 'tibber_states.energy_price_euro_max'].forEach(function (id) {
     on({ id: id, change: 'ne' }, publish);
 });
-['diesel', 'e5'].forEach(function (f) {
+['diesel', 'e10'].forEach(function (f) {
     ['_p20', '_p50', '_p80', '_min', '_max'].forEach(function (q) {
         on({ id: 'javascript.0.tankerkoenig_quantiles.' + f + q, change: 'ne' }, publish);
     });

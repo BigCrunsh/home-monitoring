@@ -10,7 +10,7 @@
  * 
  * Statistics Calculated:
  * - Min, Max, P20, P50 (median), P80 over 14-day window
- * - Separate stats for E5 and Diesel fuel types
+ * - Separate stats for E10 and Diesel fuel types
  * 
  * Schedule: Runs every 30 minutes (at 1 and 31 past the hour); a 14-day quantile barely moves
  * 
@@ -34,7 +34,7 @@ var stationId = '005056ba-7cb6-1ed2-bceb-8e5fec1a0d35';
 
 // Fuel types to track
 var fuels = [
-    { name: 'e5', field: 'e5', unit: 'Euro' },
+    { name: 'e10', field: 'e10', unit: 'Euro' },
     { name: 'diesel', field: 'diesel', unit: 'Euro' }
 ];
 
