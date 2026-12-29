@@ -93,13 +93,13 @@ var CSS = `
 .et3 .hz .hb{width:40px;height:5px;border-radius:3px;background:var(--inset);overflow:hidden;flex-shrink:0}
 .et3 .hz .hv{width:48px;text-align:right;font-size:15px;font-weight:600;flex-shrink:0}
 /* kosten — one summary line per period (label · forecast · change · bisher) around the main figure */
-.et3 .ksum,.et3 .kyear{display:flex;align-items:baseline;gap:12px;flex-shrink:0}
-.et3 .kl{font-size:14px;color:var(--muted);width:40px;flex-shrink:0}
+.et3 .ksum,.et3 .kday,.et3 .kyear{display:flex;align-items:baseline;gap:12px;flex-shrink:0}
+.et3 .kl{font-size:14px;color:var(--muted);width:52px;flex-shrink:0}
 .et3 .kv{font-size:26px;font-weight:700;line-height:1;white-space:nowrap}
-.et3 .kyear .kv{font-size:18px}
+.et3 .kday .kv,.et3 .kyear .kv{font-size:18px}
 .et3 .kd{font-size:14px;font-weight:600;white-space:nowrap}
 .et3 .kb{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
-.et3 .kk{font-size:12px;color:var(--muted);margin:-4px 0 0 52px;flex-shrink:0}
+.et3 .kk{font-size:12px;color:var(--muted);margin:-4px 0 0 64px;flex-shrink:0}
 /* 13-month chart, the card's main figure: past months muted, last year's month white,
    this month bisher solid inside its forecast tint; every bar carries its amount */
 .et3 .mchart{flex:1;display:flex;min-height:0}
@@ -536,7 +536,7 @@ function buildPrice() {
     return fo(W, H, '<div class="card">' + head + '<div style="flex:1;display:flex">' + svg + '</div>' + caption + '</div>');
 }
 
-// ===== KOSTEN · NETZBEZUG (642x302) — month vs. the same month last year, year forecast, 13 months =====
+// ===== KOSTEN · NETZBEZUG (642x302) — month vs. the same month last year, 13 months, yesterday, year forecast =====
 // A month is judged against the same month a year earlier: against the month before, every autumn month
 // looked alarming (October always costs more than September — less sun). Costs are Tibber's energy
 // cost without the monthly base fee, the basis this_month/this_year have always used.
@@ -574,6 +574,24 @@ function queryMonthHistory() {
         })(key - back);
     }
 }
+// what Tibber reported on each of the last days as the day before (last_day): [{ ts, cost, kwh }]
+var DAYS = [];
+function queryDays() {
+    var where = " WHERE period = 'last_day' AND time > now() - 3d", perDay = " GROUP BY time(1d) fill(none) tz('Europe/Berlin')";
+    sendTo('influxdb.0', 'query',
+        'SELECT last(cost) AS cost FROM home_monitoring.autogen.electricity_costs_euro' + where + perDay
+        + '; SELECT last(consumption) AS kwh FROM home_monitoring.autogen.electricity_consumption_kwh' + where + " AND source = 'grid'" + perDay,
+        function (result) {
+            if (result.error || !result.result) return;
+            var kwh = {};
+            (result.result[1] || []).forEach(function (r) { kwh[r.ts] = r.kwh; });
+            DAYS = (result.result[0] || []).map(function (r) { return { ts: r.ts, cost: r.cost, kwh: kwh[r.ts] }; });
+        });
+}
+function reportedOn(dayKey) {
+    return DAYS.filter(function (d) { return dayKeyBerlin(new Date(d.ts)) === dayKey; })[0] || null;
+}
+function dayKeyBefore(dayKey) { return dayKeyBerlin(new Date(new Date(dayKey + 'T12:00:00Z').getTime() - 86400000)); }
 function histOf(mk, b) { return HIST && HIST_KEY === monthKey(b) && HIST[mk] ? HIST[mk] : { cost: null, kwh: null }; }
 function eur0(v) { return v == null ? '–' : Math.round(v) + ' €'; }
 function shortMonth(mk) { return MONTHS[mk % 12].slice(0, 3); }
@@ -593,6 +611,11 @@ function judgeYoY(s, mk, cost, kwh, ly) {
         s.usage = 'Verbrauch ' + change(pctOf(kwh, ly.kwh)) + ' · Ø-Preis ' + change(pctOf(cost / kwh, ly.cost / ly.kwh));
     }
 }
+// information only, never a verdict: every autumn month is dearer than the one before
+function vsMonthBefore(mk, cost, b) {
+    var before = histOf(mk - 1, b).cost;
+    return before != null && before > 0.01 ? change(pctOf(cost, before)) + ' vs. ' + shortMonth(mk - 1) + ' · ' + eur0(before) : '';
+}
 function monthStats(b) {
     var key = monthKey(b);
     var daysInMonth = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
@@ -605,7 +628,10 @@ function monthStats(b) {
     if (ly.cost != null && ly.cost > 0.01) {
         s.prev = ly.cost;
         s.yoy = true;
-        if (prog != null) judgeYoY(s, key, prog, kwhProg, ly);
+        if (prog != null) {
+            judgeYoY(s, key, prog, kwhProg, ly);
+            s.mom = vsMonthBefore(key, prog, b);
+        }
         return s;
     }
     var prevCost = histOf(key - 1, b).cost;
@@ -620,7 +646,10 @@ function endedMonthStats(b) {
     var mk = monthKey(b) - 1, h = histOf(mk, b), ly = histOf(mk - 12, b);
     if (h.cost == null) return null;
     var s = { key: mk, cur: h.cost, prog: h.cost, col: TEXT, deltaCol: LBL, delta: '', usage: '', ended: true };
-    if (ly.cost != null && ly.cost > 0.01) judgeYoY(s, mk, h.cost, h.kwh, ly);
+    if (ly.cost != null && ly.cost > 0.01) {
+        judgeYoY(s, mk, h.cost, h.kwh, ly);
+        s.mom = vsMonthBefore(mk, h.cost, b);
+    }
     return s;
 }
 function yearForecast(b, curYear, monthProg) {
@@ -656,6 +685,15 @@ function costLine(cls, label, s) {
         + '<span class="kv" style="color:' + s.col + '">' + eur0(s.prog) + '</span>'
         + (s.delta ? '<span class="kd" style="color:' + s.deltaCol + '">' + s.delta + '</span>' : '')
         + '<span class="kb">' + (s.ended ? 'abgeschlossen' : 'bisher ' + eur0(s.cur)) + '</span></div>';
+}
+// yesterday against the day before; left out until Tibber has reported yesterday (it repeats the day before until then)
+function dayLine() {
+    var today = dayKeyBerlin(new Date()), yesterday = reportedOn(today), before = reportedOn(dayKeyBefore(today));
+    if (!yesterday || yesterday.cost == null || (before && before.cost === yesterday.cost)) return '';
+    var delta = before && before.cost > 0.01
+        ? '<span class="kd" style="color:' + LBL + '">' + change(pctOf(yesterday.cost, before.cost)) + ' vs. Vortag · ' + comma(before.cost, 2) + ' €</span>' : '';
+    return '<div class="kday"><span class="kl">Gestern</span><span class="kv" style="color:' + TEXT + '">' + comma(yesterday.cost, 2) + ' €</span>'
+        + delta + (yesterday.kwh != null ? '<span class="kb">' + comma(yesterday.kwh, 1) + ' kWh</span>' : '') + '</div>';
 }
 // the card's main figure: the 13 completed months and this one, every bar with
 // its amount. Past months muted, the year-ago month of the line above white (and the dashed line at it),
@@ -695,7 +733,9 @@ function buildPeriod() {
     var body = '<div class="card">' + cardH('Kosten · Netzbezug', 'Energie ohne Grundgebühr')
         + costLine('ksum', shortMonth(top.key), top)
         + (top.usage ? '<div class="kk">' + top.usage + '</div>' : '')
+        + (top.mom ? '<div class="kk">' + top.mom + '</div>' : '')
         + monthChart(b, m, top.key - 12)
+        + dayLine()
         + costLine('kyear', String(b.getFullYear()), y)
         + '</div>';
     return fo(642, 302, body);
@@ -721,7 +761,7 @@ INTEGRALS.forEach(function (e) {
 createState(DAYS_ID, '[]', { type: 'string', role: 'json', desc: 'Tages-kWh der letzten 7 Tage (Bilanz Ø Autarkie)' });
 createState(EN + 'energy_today_day', '', { type: 'string', role: 'value', desc: 'Berlin-Tag der energy_today_* Integration' }, function () {
     _lastTick = Date.now();
-    setTimeout(function () { integrateTick(); renderFast(); renderSlow(); queryCurve(); queryForecast(); queryMonthHistory(); }, 2000);
+    setTimeout(function () { integrateTick(); renderFast(); renderSlow(); queryCurve(); queryForecast(); queryMonthHistory(); queryDays(); }, 2000);
 });
 
 // ===== subscriptions & schedules =====
@@ -738,7 +778,7 @@ createState(EN + 'energy_today_day', '', { type: 'string', role: 'value', desc: 
     on({ id: EN + 'tibber_states.' + s, change: 'ne' }, renderSlow);
 });
 schedule('* * * * *', function () { integrateTick(); renderSlow(); });
-schedule('*/5 * * * *', function () { queryCurve(); queryForecast(); });
+schedule('*/5 * * * *', function () { queryCurve(); queryForecast(); queryDays(); });
 schedule('5 0 * * *', queryMonthHistory);   // daily, so a new month picks up its own history
 schedule('*/30 * * * * *', renderFast);
 console.log('[Energie v4] initialized');

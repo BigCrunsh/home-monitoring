@@ -19,7 +19,8 @@ const AMBER = '#F1BE3D', GREEN = '#b5fb5b', MUTED = '#8A8A8A';
 
 // the whole script booted with the clock fixed at `isoBerlin` (an offset-free local Berlin time).
 // `months` = { 'YYYY-MM': { cost, kwh } } is what InfluxDB holds for each completed month.
-function load(isoBerlin, states, months) {
+// `days` = [[local date, cost, kwh], ...]: the last_day values stored on that date, i.e. the day before it.
+function load(isoBerlin, states, months, days) {
     const fixed = new RealDate(new RealDate(isoBerlin + '+02:00').getTime());
     class FakeDate extends RealDate {
         constructor(...a) { if (a.length) super(...a); else super(fixed.getTime()); }
@@ -29,6 +30,11 @@ function load(isoBerlin, states, months) {
     Object.keys(states).forEach((k) => { st[T + k] = { val: states[k], ts: fixed.getTime() }; });
     const queries = [], written = {};
     function answer(statement) {
+        if (/period = 'last_day'/.test(statement)) {
+            const i = /electricity_costs_euro/.test(statement) ? 1 : 2, field = i === 1 ? 'cost' : 'kwh';
+            return (days || []).filter((d) => d[i] != null)
+                .map((d) => ({ ts: new RealDate(d[0] + 'T00:00:00+02:00').getTime(), [field]: d[i] }));
+        }
         const m = statement.match(/period = 'last_month'.*time >= '(\d{4}-\d{2})-01/);
         if (!m) return [];
         // the value stored at the start of month M+1 is month M
@@ -247,4 +253,60 @@ test('kosten: the card fills its 642 × 302 widget and names the energy-only bas
     assert.match(h, /width="642" height="302"/);
     assert.match(h, /ohne Grundgebühr/);
     assert.doesNotMatch(h, /\d,\d\d €/);
+});
+
+// owner, 2026-12-29: month against the month before and yesterday against the day before, both grey: they
+// inform, while the verdict colour stays with the year-ago comparison (every autumn month beats its predecessor)
+function withDays(days, months) {
+    const ctx = load('2026-10-16T12:00:00', NOW, months || HISTORY, days);
+    ctx.queryMonthHistory();
+    ctx.queryDays();
+    return ctx.buildPeriod();
+}
+const dayRow = (h) => (h.indexOf('class="kday"') < 0 ? null : h.slice(h.indexOf('class="kday"'), h.indexOf('class="kyear"')));
+
+test('kosten: the month also shows its change against the month before, grey', () => {
+    const h = booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod();
+    // 40 € forecast vs. 19 € in September
+    assert.match(h, /<div class="kk">▲ 111 % vs\. Sep · 19 €<\/div>/);
+});
+
+test('kosten: without the month before there is no such line', () => {
+    const h = booted('2026-10-16T12:00:00', NOW, Object.assign({}, HISTORY, { '2026-09': undefined })).buildPeriod();
+    assert.doesNotMatch(h, /vs\. Sep/);
+});
+
+test('kosten: when the month before already stands in for last year it is not repeated', () => {
+    const h = booted('2026-10-16T12:00:00', NOW, Object.assign({}, HISTORY, { '2025-10': undefined })).buildPeriod();
+    assert.equal(h.match(/vs\. Sep/g).length, 1);
+});
+
+test('kosten: yesterday is compared with the day before, grey, between the chart and the year', () => {
+    const h = withDays([['2026-10-15', 4.00, 14.8], ['2026-10-16', 1.60, 5.08]]);
+    const r = dayRow(h);
+    assert.match(r, /Gestern/);
+    assert.match(r, /style="color:#CCCCCC">1,60 €/);
+    assert.match(r, new RegExp('class="kd" style="color:' + MUTED + '">▼ 60 % vs\\. Vortag · 4,00 €'));
+    assert.match(r, /5,1 kWh/);
+    assert.ok(h.indexOf('class="mchart"') < h.indexOf('class="kday"'));
+});
+
+test('kosten: without the day before, yesterday stands without a comparison', () => {
+    const r = dayRow(withDays([['2026-10-16', 1.60, 5.08]]));
+    assert.match(r, /1,60 €/);
+    assert.doesNotMatch(r, /Vortag|NaN|Infinity/);
+});
+
+test('kosten: shortly after midnight, while Tibber still repeats the day before, there is no yesterday row', () => {
+    assert.equal(dayRow(withDays([['2026-10-15', 4.00, 14.8], ['2026-10-16', 4.00, 14.8]])), null);
+});
+
+test('kosten: a stale last day is not passed off as yesterday', () => {
+    assert.equal(dayRow(withDays([['2026-10-14', 3.00, 9], ['2026-10-15', 4.00, 14.8]])), null);
+});
+
+test('kosten: an Influx error leaves the yesterday row out', () => {
+    const ctx = load('2026-10-16T12:00:00', NOW, 'error');
+    assert.doesNotThrow(() => ctx.queryDays());
+    assert.equal(dayRow(ctx.buildPeriod()), null);
 });
