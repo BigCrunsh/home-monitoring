@@ -1,5 +1,5 @@
-// Übersicht hero (main_v2.js): how much longer or shorter the days get, left of the sun times (owner,
-// 2026-12-29), so sunrise and sunset stay flush right above the moon times.
+// Übersicht hero (main_v2.js): how much longer or shorter the days get, on its own line right under the
+// sun times and above the moon times (owner, 2026-12-29).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ const IOB = path.join(__dirname, '..', '..', 'integrations', 'iobroker');
 const EN = 'javascript.0.', CHANGE = EN + 'day_length_change_week';
 
 function load(states) {
-    const st = Object.assign({ [EN + 'sunrise']: '08:18', [EN + 'sunset']: '15:59' }, states), subscribed = [];
+    const st = Object.assign({ [EN + 'sunrise']: '08:18', [EN + 'sunset']: '15:59', [EN + 'moonrise']: '23:16', [EN + 'moonset']: '11:08' }, states), subscribed = [];
     const ctx = {
         console: { log() {}, warn() {} },
         getState: (id) => (id in st ? { val: st[id] } : null), existsState: (id) => id in st,
@@ -26,18 +26,18 @@ function load(states) {
 }
 const text = (html) => html.slice(html.indexOf('class="h-moon"')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-test('daylight: longer days show a plus, before the sun times', () => {
+test('daylight: longer days show a plus, between the sun and the moon times', () => {
     const t = text(load({ [CHANGE]: 4 }).buildHero());
-    assert.match(t, /Tag \+4 min zur Vorwoche/);
-    assert.ok(t.indexOf('zur Vorwoche') < t.indexOf('08:18'));
+    assert.match(t, /15:59 \+4 min zur Vorwoche 23:16/);
+    assert.doesNotMatch(t, /Tag/);
 });
 
 test('daylight: shorter days show a minus sign', () => {
-    assert.match(text(load({ [CHANGE]: -28 }).buildHero()), /Tag −28 min zur Vorwoche/);
+    assert.match(text(load({ [CHANGE]: -28 }).buildHero()), /−28 min zur Vorwoche/);
 });
 
 test('daylight: no change reads ±0', () => {
-    assert.match(text(load({ [CHANGE]: 0 }).buildHero()), /Tag ±0 min zur Vorwoche/);
+    assert.match(text(load({ [CHANGE]: 0 }).buildHero()), /±0 min zur Vorwoche/);
 });
 
 test('daylight: without a value nothing is shown and the sun times stay', () => {
