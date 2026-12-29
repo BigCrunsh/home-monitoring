@@ -76,3 +76,39 @@ test('moon always down: dashes for both, everything else still written', () => {
 test('queries the moon illumination exactly once per run', () => {
     assert.equal(run({ rise: MOONRISE, set: MOONSET }).illuminationCalls, 1);
 });
+
+// day length against the same weekday a week ago (owner, 2026-12-29): from one day to the next Berlin gains or
+// loses at most 4 min, around the solstice under 1, so a daily figure would mostly read 0
+function runDays(lengthToday, lengthWeekAgo) {
+    const written = {}, asked = [];
+    const suncalc = {
+        getTimes: (date) => {
+            asked.push(date.getTime());
+            const minutes = asked.length === 1 ? lengthToday : lengthWeekAgo;
+            const sunrise = new Date('2026-12-29T07:18:00Z');
+            return { sunrise, sunset: new Date(sunrise.getTime() + minutes * 60000) };
+        },
+        getMoonTimes: () => ({}), getMoonIllumination: () => ({ phase: 0.5 })
+    };
+    const ctx = {
+        console: { log() {} }, require: () => suncalc, createState() {}, schedule() {},
+        setState: (id, val) => { written[id] = val; }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(SCRIPT, 'utf8'), ctx);
+    return { written, asked };
+}
+
+test('day length: longer days are a positive change in whole minutes, against seven days ago', () => {
+    const { written, asked } = runDays(461.4, 457.1);
+    assert.equal(written.day_length_change_week, 4);
+    assert.equal(asked[0] - asked[1], 7 * 86400000);
+});
+
+test('day length: shorter days are a negative change', () => {
+    assert.equal(runDays(600, 627.6).written.day_length_change_week, -28);
+});
+
+test('day length: a change under half a minute is a plain 0, never -0', () => {
+    assert.ok(Object.is(runDays(459.0, 459.3).written.day_length_change_week, 0));
+});

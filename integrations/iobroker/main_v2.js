@@ -57,11 +57,13 @@ var CSS_BASE = `
 /* right: moon glyph (top) + sun/moon rise(↑)/set(↓) (baseline) */
 .mv2 .moon{font-size:var(--sym-moon); line-height:.82; display:block}
 .mv2 .alm-col{display:flex; flex-direction:column; gap:var(--s1)}
-.mv2 .alm{display:flex; align-items:center; gap:var(--s3)}
+.mv2 .alm{display:flex; align-items:center; justify-content:flex-end; gap:var(--s3)}
 .mv2 .alm .body{display:flex; align-items:center; justify-content:center; width:20px; flex:none}
 .mv2 .alm .rs{display:flex; align-items:center; gap:4px}
 .mv2 .alm .rs svg{flex:none}
-.mv2 .alm .v{font-size:var(--t-sub); font-weight:600}
+.mv2 .alm .v{font-size:var(--t-sub); font-weight:600; min-width:50px}
+.mv2 .alm .daylen{font-size:var(--t-label); color:var(--muted); white-space:nowrap}
+.mv2 .alm .daylen b{color:var(--text); font-weight:600}
 
 /* ZONES — column layout now lives in the .mv2.{lw,mw,rw} widget roots above (one card per grid row). */
 .mv2 .card{background:var(--surface); border:1px solid var(--border); border-radius:var(--r2); padding:var(--s3) var(--s4); display:flex; flex-direction:column; gap:var(--s2); min-height:0; overflow:hidden}
@@ -285,6 +287,12 @@ function spectrum(price, q) {
 }
 
 // ===== HERO =====
+// how much longer or shorter the days get; a week, as day to day it is 4 min at most and mostly rounds to 0
+function dayLengthChange(min) {
+    if (min == null) return '';
+    var sign = min > 0 ? '+' : (min < 0 ? '−' : '±');
+    return '<span class="daylen">Tag <b class="num">' + sign + Math.abs(min) + ' min</b> zur Vorwoche</span>';
+}
 function buildHero() {
     var b = berlinNow();
     var sr = sStr(EN + 'sunrise'), ss = sStr(EN + 'sunset');
@@ -299,7 +307,7 @@ function buildHero() {
         + '<div class="m2date">' + DAYS_FULL[b.getDay()] + ', ' + b.getDate() + '. ' + MONTHS[b.getMonth()] + '</div></div>';
     // RIGHT: moon glyph (top) + sun/moon rise(↑)/set(↓) on the baseline (icon = which body, arrow = auf/unter)
     h += '<div class="h-moon"><span class="moon">' + moonEmoji(mph) + '</span><div class="alm-col">'
-        + '<div class="alm"><span class="body">' + icoSunSmall() + '</span>'
+        + '<div class="alm">' + dayLengthChange(sNum(EN + 'day_length_change_week')) + '<span class="body">' + icoSunSmall() + '</span>'
         +   '<span class="rs">' + icoRise(RS) + '<span class="v num">' + esc(sr || '–') + '</span></span>'
         +   '<span class="rs">' + icoSet(RS) + '<span class="v num">' + esc(ss || '–') + '</span></span></div>'
         + '<div class="alm"><span class="body">' + icoMoonMini('#9aa3b2') + '</span>'
@@ -738,7 +746,7 @@ ROOMS.forEach(function (r) {
     });
 });
 VC_CLIM.triggers.concat([
- EN + 'sunrise', EN + 'sunset', EN + 'moonrise', EN + 'moonset', EN + 'moon_phase',
+ EN + 'sunrise', EN + 'sunset', EN + 'day_length_change_week', EN + 'moonrise', EN + 'moonset', EN + 'moon_phase',
  'tankerkoenig.0.stations.1.diesel.feed', 'tankerkoenig.0.stations.1.e10.feed', 'ical.0.data.table']).forEach(function (id) {
     on({ id: id, change: 'ne' }, publish);
 });

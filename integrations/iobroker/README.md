@@ -68,7 +68,7 @@ design system, see `DESIGN_SYSTEM.md`):
 | `mqtt_shelly.js` | Bridges the Shelly 3EM MQTT topics into `javascript.0.mqtt_shelly.*` states |
 | `tankerkoenig_quantiles.js` | Fuel-price quantiles for dashboard color coding |
 | `sam_digital.js` | SAM Digital heating states |
-| `suncalc_phases.js` | Sun phase times (sunrise/sunset) |
+| `suncalc_phases.js` | Sun/moon rise and set, moon phase, day length change against last week |
 | `reset_lock_target_state.js` | Resets a lock's target state after actuation |
 | `kids_room_lights.js` | Kids' room wall buttons switch their Hue lamps over HTTPS (short press = ceiling lamp, long press = light strip), since the Hue bridge blocks the CCU's HTTP-only Hue integration (2026-11-20); a press the lamp does not follow is reported in Diagnose |
 | `music_light.js` | Music light: while a zone's Sonos room plays music (not TV sound, not audiobooks) and its "Musiklicht" pill is on, the zone's ambient lamps follow the music; they return to their previous state when it stops (`openspec/changes/add-music-ambient-light`) |

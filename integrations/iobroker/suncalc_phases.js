@@ -23,9 +23,16 @@ createState('moon_phase', 0, {
 
 createState('sunrise', '', {type: 'string'});
 createState('sunset', '', {type: 'string'});
+createState('day_length_change_week', undefined, {type: 'number', unit: 'min', role: 'value', desc: 'Tageslänge gegenüber der Vorwoche'});
 createState('moonrise', '', {type: 'string'});
 createState('moonset', '', {type: 'string'});
  
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function dayLengthMinutes(sunTimes) {
+   return (sunTimes.sunset - sunTimes.sunrise) / 60000;
+}
+
 function getStats() {
    const now = new Date()
    var mond = suncalc.getMoonIllumination(now);
@@ -57,6 +64,9 @@ function getStats() {
    const clock = (date) => date ? date.toLocaleString('de-DE', hhmm) : '–';
    setState('sunrise', clock(sunTimes.sunrise), true);
    setState('sunset', clock(sunTimes.sunset), true);
+   const weekAgo = suncalc.getTimes(new Date(now.getTime() - WEEK_MS), latitude, longitude);
+   const change = Math.round(dayLengthMinutes(sunTimes) - dayLengthMinutes(weekAgo));
+   setState('day_length_change_week', change || 0, true);   // || 0 turns -0 into 0
    setState('moonrise', clock(moonTimes.rise), true);
    setState('moonset', clock(moonTimes.set), true);
 }
