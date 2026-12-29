@@ -237,7 +237,8 @@ async def collect_last_day_data(
 
         if daily_data:
             node = daily_data[0]
-            cost = node.get("totalCost")
+            # ``cost`` (without the base fee), as for the months it is shown beside
+            cost = node.get("cost")
             consumption = node.get("consumption")
 
             if cost is None or consumption is None:

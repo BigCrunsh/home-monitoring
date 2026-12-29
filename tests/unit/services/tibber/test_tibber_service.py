@@ -20,7 +20,7 @@ async def test_collect_and_store_success(
     """Test successful data collection and storage."""
     # Arrange
     mock_consumption_node_hourly = {"totalCost": 0.45, "consumption": 1.5}
-    mock_consumption_node_daily = {"totalCost": 7.65, "consumption": 25.5}
+    mock_consumption_node_daily = {"cost": 7.28, "consumption": 25.5}
 
     mock_consumption_nodes_24h = []
     for _ in range(24):
@@ -265,9 +265,7 @@ async def test_this_month_equals_last_day_plus_today_on_day_2(
         side_effect=[
             [{"totalCost": 0.35, "consumption": 1.2}],  # Last hour
             [],  # Last hour production
-            [
-                {"totalCost": last_day_cost, "consumption": last_day_consumption}
-            ],  # Last day
+            [{"cost": last_day_cost, "consumption": last_day_consumption}],  # Last day
             [],  # Last day production
             today_hourly_nodes,  # This day hourly (10 hours) - moved up
             [],  # This day hourly production
