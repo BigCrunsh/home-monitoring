@@ -139,7 +139,7 @@ function vcAutarkSem(frac) {
 // charging side has its own magnitude ladder (muted → warn → alarm above a per-call `high`)
 // that a flat verdict here would flatten. Vocabulary matches maxxisun_status
 // (Speist | Lädt | Bereit) so the tab and the ribbon chip never disagree. Below the
-// VC.roleGoodMin band the flow is negligible and the row stays a plain "Maxxisun".
+// VC.roleGoodMin band the flow is negligible and the row stays a plain "Akku".
 function vcMaxxiWord(w) {
     var v = (typeof w === 'number' && isFinite(w)) ? w : 0;
     if (Math.abs(v) < VC.roleGoodMin) return '';
@@ -227,9 +227,11 @@ function vcAgo(ms) {
     return s < 60 ? s + ' s' : (s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h');
 }
 
-var VC_NB = 'netatmo.0.5eafe7e5e6268b245ee4d8ae.70-ee-50-32-c3-4c';   // Netatmo base station (pressure)
+var VC_NB = 'netatmo.0.5eafe7e5e6268b245ee4d8ae.70-ee-50-32-c3-4c';   // living-room station: carries the outdoor module
+// pressure is read from the studio station: the living-room one is about 14 mbar too high (seen 2026-12-31)
+var VC_PRESSURE = 'netatmo.0.6a48fde5178fa8d8cd09bd27.70-ee-50-c2-86-aa';
 var VC_CLIM = {
-    base: VC_NB,
+    base: VC_PRESSURE,
     outdoor: VC_NB + '.02-00-00-32-ae-a4',                            // outdoor module (temp, humidity)
     fcMin: 'daswetter.0.NextDays.Location_1.Day_1.Minimale_Temperatur_value',
     fcMax: 'daswetter.0.NextDays.Location_1.Day_1.Maximale_Temperatur_value',

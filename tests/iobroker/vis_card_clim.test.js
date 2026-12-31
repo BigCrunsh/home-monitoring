@@ -145,6 +145,18 @@ test('read: pulls outdoor, base station and forecast states into one snapshot', 
     assert.equal(d.min, 9); assert.equal(d.max, 19); assert.equal(d.wsym, 4);
     assert.equal(d.outdoorAgeMs, 10 * MIN); assert.equal(d.baseAgeMs, 5 * MIN); assert.equal(d.forecastAgeMs, 20 * MIN);
 });
+// the living-room station has read about 14 mbar too high since at least October 2026, against the studio station in
+// the same house and the weather service; its outdoor module is fine
+test('read: pressure comes from the studio station, temperature from the living-room station\'s outdoor module', () => {
+    const living = 'netatmo.0.5eafe7e5e6268b245ee4d8ae.70-ee-50-32-c3-4c', studio = 'netatmo.0.6a48fde5178fa8d8cd09bd27.70-ee-50-c2-86-aa';
+    const S = {
+        [living + '.Pressure.Pressure']: { val: 1010 }, [studio + '.Pressure.Pressure']: { val: 995 },
+        [living + '.02-00-00-32-ae-a4.Temperature.Temperature']: { val: 6.4 }
+    };
+    const d = ctx.vcClimRead((id) => S[id] || null, Date.now());
+    assert.equal(d.pres, 995);
+    assert.equal(d.temp, 6.4);
+});
 test('read: absent states give nulls and unknown ages (→ dead), never throw', () => {
     const d = ctx.vcClimRead(function () { return null; }, Date.now());
     assert.equal(d.temp, null); assert.equal(d.min, null); assert.equal(d.wsym, null);

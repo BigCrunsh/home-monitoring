@@ -111,7 +111,7 @@ var GREEN = VC_PAL.good, AMBER = VC_PAL.warn, BLUE = VC_PAL.cold, RED = VC_PAL.a
 
 // ===== state refs =====
 var NB = 'netatmo.0.5eafe7e5e6268b245ee4d8ae.70-ee-50-32-c3-4c';
-// second base station (NAMain "Studio", mains-powered — no BatteryStatus/PressureTrend states)
+// second base station (NAMain "Studio", mains-powered — no BatteryStatus state)
 var NB2 = 'netatmo.0.6a48fde5178fa8d8cd09bd27.70-ee-50-c2-86-aa';
 // third base station (NAMain "Lübkowsee", the bungalow) with its outdoor module
 var NB3 = 'netatmo.0.6ac096020a296fac710a1287.70-ee-50-c3-9e-84';
@@ -305,7 +305,7 @@ function buildOutlook() {
 function buildHero() {
     var d = vcClimRead(getState);
     var dew = sNum(OUTDOOR + '.Temperature.DewPoint');
-    var prt = sStr(NB + '.Pressure.PressureTrend');
+    var prt = sStr(VC_CLIM.base + '.Pressure.PressureTrend');
     var rain = sNum(RAINMOD + '.Rain.SumRain24');   // despite its name: since midnight
     // Pressure as a Wetterhäuschen direction: rising → improving, falling → worsening.
     var pd = pressureDir(prt);
