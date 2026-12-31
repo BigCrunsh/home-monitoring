@@ -75,18 +75,14 @@ var CSS = `
 .et3 .chips{display:flex;gap:12px;flex-wrap:wrap}
 .et3 .chip{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--muted);white-space:nowrap}
 .et3 .chip i{width:11px;height:11px;border-radius:2px;display:inline-block;flex-shrink:0}
-/* heizung one-line rows — temps sit in fixed value|arrow|value columns so both lines align */
-.et3 .rib-h{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;width:150px;flex-shrink:0}
+/* heizung — one line per circuit: its temperature leads, state and valve follow in fixed columns */
+.et3 .rib-h{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;width:110px;flex-shrink:0}
 .et3 .hzcol{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;align-self:stretch}
-.et3 .hzcol .hz .hb{width:260px}
-.et3 .hz{flex:1;display:flex;align-items:center;gap:8px;min-width:0}
-.et3 .hz .hn{width:92px;font-size:15px;color:var(--text);font-weight:600;flex-shrink:0}
-.et3 .hz .ht{flex:1;display:flex;align-items:baseline;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden}
-.et3 .hz .ht .t1{width:52px;text-align:right}
-.et3 .hz .ht .ta{width:18px;text-align:center}
-.et3 .hz .ht .t2{width:52px;text-align:right}
-.et3 .hz .hb{width:40px;height:5px;border-radius:3px;background:var(--inset);overflow:hidden;flex-shrink:0}
-.et3 .hz .hv{width:48px;text-align:right;font-size:15px;font-weight:600;flex-shrink:0}
+.et3 .hz{display:grid;grid-template-columns:110px 160px 1fr 60px 90px;align-items:baseline;white-space:nowrap;font-size:13px;color:var(--muted)}
+.et3 .hz .hn{font-size:15px;color:var(--text);font-weight:600}
+.et3 .hz .hbig{font-size:24px;font-weight:700;line-height:1;color:var(--text)}
+.et3 .hz .hst{font-size:15px;font-weight:600}
+.et3 .hz .hv{text-align:right}
 /* kosten — one summary line per period (label · forecast · change · bisher) around the main figure */
 .et3 .ksum,.et3 .kday,.et3 .kyear{display:flex;align-items:baseline;gap:12px;flex-shrink:0}
 .et3 .kl{font-size:14px;color:var(--muted);width:52px;flex-shrink:0}
@@ -425,18 +421,18 @@ function buildHeiz() {
     var hkV = sam('heating_valve_signal'), wwV = sam('hotwater_valve_signal');
     var hkF = sam('heating_flow_temperature'), hkR = sam('heating_return_temperature');
     var wwS = sam('hotwater_storage_temperature');
-    function circuit(name, temps, v) {
-        var on = v != null && v > 5, col = on ? AMBER : LBL, pct = v != null ? Math.round(v) : 0;
+    function circuit(name, temp, label, second, v) {
+        var on = v != null && v > 5;
         return '<div class="hz"><span class="hn">' + name + '</span>'
             + '<span class="ht">' + temps + '</span>'
             + '<span class="hb"><span style="display:block;height:5px;width:' + pct + '%;background:' + col + '"></span></span>'
             + '<span class="hv" style="color:' + col + '">' + (v != null ? pct : '–') + ' %</span></div>';
     }
     var body = '<div class="card" style="flex-direction:row;align-items:center;gap:24px;padding:8px 20px">'
-        + '<div class="rib-h">Heizung · Ventil</div>'
+        + '<div class="rib-h">Heizung</div>'
         + '<div class="hzcol">'
-        + circuit('Heizkreis', '<span class="t1">' + comma(hkF, 1) + '°</span><span class="ta">→</span><span class="t2">' + comma(hkR, 1) + '°</span>', hkV)
-        + circuit('Warmwasser', '<span class="t1">Speicher</span><span class="ta"></span><span class="t2">' + comma(wwS, 1) + '°</span>', wwV)
+        + circuit('Heizkreis', hkF, 'Vorlauf', comma(hkR, 1) + '° Rücklauf', hkV)
+        + circuit('Warmwasser', wwS, 'Speicher', '', wwV)
         + '</div></div>';
     return fo(766, 87, body);
 }

@@ -45,16 +45,24 @@ test('heizung: the ribbon is 766 × 87 with the two circuits stacked', () => {
     assert.ok(h.indexOf('>Heizkreis<') < h.indexOf('>Warmwasser<'));
 });
 
-test('heizung: an open valve is amber with its temperatures, a closed one muted', () => {
+// valve positions say little in daily life; the temperatures lead, the valve explains them (owner, 2026-12-31)
+test('heizung: the temperatures are the main figures, each with its name', () => {
     const h = load(RUNNING).buildHeiz();
-    assert.match(circuit(h, 'Heizkreis'), new RegExp('color:' + AMBER + '">23 %'));
-    assert.match(circuit(h, 'Heizkreis'), /36,6°[\s\S]*34,9°/);
-    assert.match(circuit(h, 'Warmwasser'), new RegExp('color:' + MUTED + '">0 %'));
-    assert.match(circuit(h, 'Warmwasser'), /56,5°/);
+    assert.match(circuit(h, 'Heizkreis'), /class="hbig">36,6<[\s\S]*Vorlauf[\s\S]*34,9°[\s\S]*Rücklauf/);
+    assert.match(circuit(h, 'Warmwasser'), /class="hbig">56,5<[\s\S]*Speicher/);
+    assert.doesNotMatch(h, /Heizung · Ventil/);
 });
 
-test('heizung: missing readings show dashes, not zeros or NaN', () => {
+test('heizung: an open valve reads "läuft" in amber, a closed one "aus" in grey', () => {
+    const h = load(RUNNING).buildHeiz();
+    assert.match(circuit(h, 'Heizkreis'), new RegExp('color:' + AMBER + '">läuft<'));
+    assert.match(circuit(h, 'Heizkreis'), /Ventil 23 %/);
+    assert.match(circuit(h, 'Warmwasser'), new RegExp('color:' + MUTED + '">aus<'));
+    assert.match(circuit(h, 'Warmwasser'), /Ventil 0 %/);
+});
+
+test('heizung: missing readings show dashes and claim no state', () => {
     const h = load({}).buildHeiz();
-    assert.match(circuit(h, 'Heizkreis'), />– %/);
-    assert.doesNotMatch(h, /NaN|undefined/);
+    assert.match(circuit(h, 'Heizkreis'), /Ventil – %/);
+    assert.doesNotMatch(h, /NaN|undefined|läuft|>aus</);
 });
