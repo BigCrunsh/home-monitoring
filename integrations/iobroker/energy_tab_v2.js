@@ -1,8 +1,8 @@
 // Energy tab v4 — three-tier layout (Jetzt → Heute → Kontext), live-review refinement of v3.
 // The tab is the drill-down of the Overview's Energie card: identical entity names
-// (Netz / Haus / SolarEdge / Maxxisun), watts() formatting, enRoleCol/priceBand/spectrum/
+// (Netz / Haus / Solar / Akku), watts() formatting, enRoleCol/priceBand/spectrum/
 // energyFrame semantics. v4 fixes (owner review of the deployed v3, 2026-07-07):
-//   Verlauf  — rolling 24h window, 30-min smoothing; Erzeugung (green), Haus (white) and Akku (blue, feeding
+//   Verlauf  — rolling 24h window, 30-min smoothing; Solar (green), Haus (white) and Akku (blue, feeding
 //              in above zero, charging below) on ONE kW axis (0–4 kW unless exceeded), no text in the plot
 //   Bilanz   — segmented balance bars on one shared kWh scale (Erzeugt = direkt+geladen+eingespeist;
 //              Verbraucht = Solar+aus Akku+Netz) so autarky is VISIBLE and the balance closes;
@@ -164,8 +164,8 @@ function buildFlow() {
     var rows = [
         { ico: 'grid', label: 'Netz' + (Math.abs(grid) >= 75 ? (grid > 0 ? ' · Bezug' : ' · Einspeisung') : ''), val: grid, series: AMBER, col: enRoleCol(grid, grid < 0) },
         { ico: 'house', label: 'Haus', val: haus, series: TEXT, col: stale ? LBL : enRoleCol(haus, false), approx: stale },
-        { ico: 'sun', label: 'SolarEdge', val: se, series: GREEN, col: enRoleCol(se, true) },
-        { ico: 'battery', label: 'Maxxisun' + (mxWord ? ' · ' + mxWord : ''), val: maxxi, series: BLUE, col: enRoleCol(maxxi, maxxi < 0, 500) }
+        { ico: 'sun', label: 'Solar', val: se, series: GREEN, col: enRoleCol(se, true) },
+        { ico: 'battery', label: 'Akku' + (mxWord ? ' · ' + mxWord : ''), val: maxxi, series: BLUE, col: enRoleCol(maxxi, maxxi < 0, 500) }
     ];
     var maxV = Math.max.apply(null, rows.map(function (r) { return Math.abs(r.val); }).concat([1]));
     var flows = '<div class="flows" style="width:680px;flex-shrink:0;display:flex;flex-direction:column;justify-content:space-evenly;padding:0 4px">'
@@ -309,10 +309,10 @@ function buildBilanz() {
         + '<div style="flex:1;display:flex;flex-direction:column;justify-content:space-evenly;min-width:0">'
         + barBlock('Erzeugt', prod, GREEN,
             seg(eHaus, GREEN, '1') + seg(chg, BLUE, '.8') + seg(feed, GREEN, '.28'),
-            chip(GREEN, '1', 'im Haus ' + kwh1(eHaus)) + chip(BLUE, '.8', 'in Maxxisun ' + kwh1(chg)) + chip(GREEN, '.28', 'ins Netz ' + kwh1(feed)))
+            chip(GREEN, '1', 'im Haus ' + kwh1(eHaus)) + chip(BLUE, '.8', 'in den Akku ' + kwh1(chg)) + chip(GREEN, '.28', 'ins Netz ' + kwh1(feed)))
         + barBlock('Verbraucht', cons, TEXT,
             seg(vSolar, GREEN, '1') + seg(dis, BLUE, '.8') + seg(pur, AMBER, '1'),
-            chip(GREEN, '1', 'von SolarEdge ' + kwh1(vSolar)) + chip(BLUE, '.8', 'von Maxxisun ' + kwh1(dis)) + chip(AMBER, '1', 'vom Netz ' + kwh1(pur)))
+            chip(GREEN, '1', 'von Solar ' + kwh1(vSolar)) + chip(BLUE, '.8', 'vom Akku ' + kwh1(dis)) + chip(AMBER, '1', 'vom Netz ' + kwh1(pur)))
         + '</div>'
         + '<div style="width:1px;background:' + BORD + ';flex-shrink:0"></div>'
         + '<div style="width:180px;flex-shrink:0;display:flex;flex-direction:column;justify-content:space-evenly">'
@@ -351,7 +351,13 @@ function queryCurve() {
                             .map(function (r) { return { h: (r.ts - t0) / 3600e3, v: r.v }; });
                         return rollMean(w, 3);   // 30-min smoothing over the 10-min means
                     }
-                    CURVE = { t0: t0, prod: windowed(out[0]), cons: windowed(out[1]), mx: windowed(out[2]), ready: true };
+                    // power_production counts what the battery feeds in; the Akku line shows that already
+                    var akkuAt = {};
+                    out[2].forEach(function (r) { akkuAt[r.ts] = r.v; });
+                    var solar = out[0].map(function (r) {
+                        return { ts: r.ts, v: r.v == null ? null : Math.max(0, r.v - Math.max(0, -(akkuAt[r.ts] || 0))) };
+                    });
+                    CURVE = { t0: t0, prod: windowed(solar), cons: windowed(out[1]), mx: windowed(out[2]), ready: true };
                     setState(EN + 'et3_curve', buildCurve(), true);
                 }
             });
@@ -361,14 +367,14 @@ function buildCurve() {
     var W = 516, H = 246, PW = W - 78, X0 = 36, MY = 8, MH = 150;
     var prod = CURVE.prod, cons = CURVE.cons;
     // power_maxxisun is negative while the battery feeds in — flipped so feeding in rises above zero
-    // like Erzeugung, and charging dips below it, on the same kW scale as the other two series
+    // like Solar, and charging dips below it, on the same kW scale as the other two series
     var akku = CURVE.mx.map(function (r) { return { h: r.h, v: -r.v }; });
     function swatch(col, label) {
         return '<span style="display:inline-flex;gap:5px;align-items:center"><span style="width:10px;height:3px;background:'
             + col + ';border-radius:2px;display:inline-block"></span>' + label + '</span>';
     }
     var legend = '<span class="bdg" style="display:inline-flex;gap:14px;align-items:center">'
-        + swatch(GREEN, 'Erzeugung') + swatch(TEXT, 'Haus') + swatch(BLUE, 'Akku ↑ speist ↓ lädt') + '</span>';
+        + swatch(GREEN, 'Solar') + swatch(TEXT, 'Haus') + swatch(BLUE, 'Akku ↑ speist ↓ lädt') + '</span>';
     var head = cardH('Verlauf · 24 h').replace('</div>', legend + '</div>');
     if (!CURVE.ready || (prod.length < 2 && cons.length < 2)) {
         return fo(W, H, '<div class="card">' + head
@@ -424,9 +430,10 @@ function buildHeiz() {
     function circuit(name, temp, label, second, v) {
         var on = v != null && v > 5;
         return '<div class="hz"><span class="hn">' + name + '</span>'
-            + '<span class="ht">' + temps + '</span>'
-            + '<span class="hb"><span style="display:block;height:5px;width:' + pct + '%;background:' + col + '"></span></span>'
-            + '<span class="hv" style="color:' + col + '">' + (v != null ? pct : '–') + ' %</span></div>';
+            + '<span><span class="hbig">' + comma(temp, 1) + '</span><span class="u">°C</span> ' + label + '</span>'
+            + '<span>' + second + '</span>'
+            + '<span class="hst" style="color:' + (on ? AMBER : LBL) + '">' + (v == null ? '' : (on ? 'läuft' : 'aus')) + '</span>'
+            + '<span class="hv">Ventil ' + (v != null ? Math.round(v) : '–') + ' %</span></div>';
     }
     var body = '<div class="card" style="flex-direction:row;align-items:center;gap:24px;padding:8px 20px">'
         + '<div class="rib-h">Heizung</div>'

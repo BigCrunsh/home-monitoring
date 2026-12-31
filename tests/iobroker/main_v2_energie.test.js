@@ -37,16 +37,16 @@ function rows(html) {
         .map((m) => [m[2], m[1]]);
 }
 
-test('strom: Haus comes first, then the sources Netz, SolarEdge and Maxxisun', () => {
+test('strom: Haus comes first, then the sources Netz, Solar and Akku', () => {
     const html = loadMain(power()).buildEnergie();
-    assert.deepEqual(rows(html).map((r) => r[0]), ['Haus', 'Netz', 'SolarEdge', 'Maxxisun']);
+    assert.deepEqual(rows(html).map((r) => r[0]), ['Haus', 'Netz', 'Solar', 'Akku']);
 });
 
 test('strom: a divider separates Haus from the sources, on the first source row only', () => {
     const html = loadMain(power()).buildEnergie();
     const classes = Object.fromEntries(rows(html));
     assert.match(classes.Netz, /\bsrc-first\b/);
-    ['Haus', 'SolarEdge', 'Maxxisun'].forEach((name) => assert.doesNotMatch(classes[name], /src-first/));
+    ['Haus', 'Solar', 'Akku'].forEach((name) => assert.doesNotMatch(classes[name], /src-first/));
     const css = fs.readFileSync(path.join(IOB, 'main_v2.js'), 'utf8');
     assert.match(css, /\.flow\.src-first\{[^}]*border-top:1px solid var\(--border\)/);
 });
@@ -61,7 +61,7 @@ test('strom: with stale data Haus still leads (as an estimate) above the divider
 
 test('strom: without any power states the four rows still render in the new order', () => {
     const html = loadMain({}).buildEnergie();
-    assert.deepEqual(rows(html).map((r) => r[0]), ['Haus', 'Netz', 'SolarEdge', 'Maxxisun']);
+    assert.deepEqual(rows(html).map((r) => r[0]), ['Haus', 'Netz', 'Solar', 'Akku']);
 });
 
 // The €/h figure beside the price is the cost of the current grid draw; unlabelled it could read as

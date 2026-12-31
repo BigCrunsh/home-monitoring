@@ -84,8 +84,8 @@ test('flow: bars carry the series colours, the numbers keep their verdict', () =
     const row = (label) => h.slice(h.indexOf('>' + label), h.indexOf('</div>', h.indexOf('>' + label)));
     assert.match(row('Netz'), /class="fill" style="width:\d+%;background:#F1BE3D"/);
     assert.match(row('Haus'), /class="fill" style="width:\d+%;background:#CCCCCC"/);
-    assert.match(row('SolarEdge'), new RegExp('class="fill" style="width:\\d+%;background:' + GREEN + '"'));
-    assert.match(row('Maxxisun'), /class="fill" style="width:\d+%;background:#5080AC"/);
+    assert.match(row('Solar'), new RegExp('class="fill" style="width:\\d+%;background:' + GREEN + '"'));
+    assert.match(row('Akku'), /class="fill" style="width:\d+%;background:#5080AC"/);
     // a high Haus draw is still flagged on the number
     assert.match(row('Haus'), /class="fv" style="color:#A00629"/);
 });

@@ -48,7 +48,7 @@ test('verlauf: the curve card is 516 × 246', () => {
 
 // Owner review 2026-10-31: the curve was "clunky" — text inside the plot, the battery in its own lane
 // on its own scale. Now every series shares one kW axis and is told apart by colour only:
-// Erzeugung green, Haus white, Akku blue (feeding in above zero, charging below).
+// Solar green, Haus white, Akku blue (feeding in above zero, charging below).
 function plotOf(h) { return h.split('</style>')[1]; }
 function pathOf(h, colour) {
     const m = plotOf(h).match(new RegExp('<path d="([^"]+)" fill="none" stroke="' + colour + '"'));
@@ -56,14 +56,30 @@ function pathOf(h, colour) {
     return m[1].split(/[ML]/).filter(Boolean).map((p) => p.split(',').map(Number));
 }
 
-test('verlauf: Erzeugung green, Haus white and Akku blue are lines on one shared kW scale', () => {
-    // production and battery output both 1,4 kW → the two lines end at the same height
-    const ctx = load({ curve: { power_production: 1400, power_consumption: 450, power_maxxisun: -1400 } });
+test('verlauf: Solar green, Haus white and Akku blue are lines on one shared kW scale', () => {
+    // 2,8 kW production, half of it from the battery → the two lines end at the same height
+    const ctx = load({ curve: { power_production: 2800, power_consumption: 450, power_maxxisun: -1400 } });
     ctx.queryCurve();
     const h = ctx.buildCurve();
     const prod = pathOf(h, '#b5fb5b'), haus = pathOf(h, TEXT), akku = pathOf(h, BLUE);
     assert.equal(akku[akku.length - 1][1], prod[prod.length - 1][1]);
     assert.ok(haus[haus.length - 1][1] > prod[prod.length - 1][1], 'Haus (0,45 kW) sits below 1,4 kW');
+});
+
+// power_production counts the battery's output too: drawn as it is, an evening on the battery looked like sunshine
+test('verlauf: the battery feeding in at night does not show up as solar', () => {
+    const ctx = load({ curve: { power_production: 500, power_consumption: 600, power_maxxisun: -500 } });
+    ctx.queryCurve();
+    const h = ctx.buildCurve(), solar = pathOf(h, '#b5fb5b');
+    const zero = Number(plotOf(h).match(/class="zero" x1="[\d.]+" y1="([\d.]+)"/)[1]);
+    assert.equal(solar[solar.length - 1][1], zero);
+});
+
+test('verlauf: a charging battery takes nothing away from solar', () => {
+    const ctx = load({ curve: { power_production: 1000, power_consumption: 1000, power_maxxisun: 700 } });
+    ctx.queryCurve();
+    const h = ctx.buildCurve(), solar = pathOf(h, '#b5fb5b'), haus = pathOf(h, TEXT);
+    assert.equal(solar[solar.length - 1][1], haus[haus.length - 1][1]);
 });
 
 test('verlauf: a charging battery dips below the zero line, a feeding one rises above it', () => {
@@ -82,16 +98,16 @@ test('verlauf: no text inside the plot — only axis ticks and the legend', () =
     ctx.queryCurve();
     const full = ctx.buildCurve();
     const h = full.slice(full.indexOf('<svg width'));   // the plot itself; the legend above may name the series
-    assert.doesNotMatch(h, />Erzeugung [\d,]+ kW</);
+    assert.doesNotMatch(h, />Solar [\d,]+ kW</);
     assert.doesNotMatch(h, />Haus [\d,]+ kW</);
-    assert.doesNotMatch(h, /speist|lädt|>Maxxisun</);
+    assert.doesNotMatch(h, /speist|lädt|>Akku</);
 });
 
 test('verlauf: the legend names the three series and drops "jetzt"', () => {
     const ctx = load({ curve: SUNNY });
     ctx.queryCurve();
     const head = ctx.buildCurve().split('class="card-h"')[1].split('</div>')[0];
-    assert.match(head, />Erzeugung</);
+    assert.match(head, />Solar</);
     assert.match(head, />Haus</);
     assert.match(head, />Akku ↑ speist ↓ lädt</);
     assert.doesNotMatch(head, /jetzt/);

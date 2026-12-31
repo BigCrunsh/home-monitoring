@@ -508,12 +508,12 @@ function buildEnergie() {
             + '<span class="fv num" style="color:' + col + '">' + (approx ? '≈ ' : '') + watts(val) + '</span></div>';
     }
     // Haus is demand, the rows below are the sources covering it (owner, 2026-11-08): Haus first,
-    // a divider, then Netz, SolarEdge, Maxxisun. One bar scale for all, so a surplus can outgrow Haus.
+    // a divider, then Netz, Solar, Akku. One bar scale for all, so a surplus can outgrow Haus.
     h += '<div class="flows">'
         + frow('house', 'Haus', haus, stale ? LBL : enRoleCol(haus, false), stale)
         + frow('grid', 'Netz', grid, gridCol, false, 'src-first')
-        + frow('sun', 'SolarEdge', se, enRoleCol(se, true))
-        + frow('battery', 'Maxxisun', maxxi, enRoleCol(maxxi, maxxi < 0, 500))
+        + frow('sun', 'Solar', se, enRoleCol(se, true))
+        + frow('battery', 'Akku', maxxi, enRoleCol(maxxi, maxxi < 0, 500))
         + '</div>';
     // ratios — distinct stat treatment. Autarkie colour tracks the value (green=high/favourable,
     // amber=mid, grey=low) so it can't read "all good" in green at 0–18 % autark.
