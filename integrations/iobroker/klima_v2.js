@@ -4,7 +4,7 @@
 // Layout (blueprint geometry: hero + 3 columns + nav):
 //   klima_hero  (4,4)   1170x178  — outdoor glance: shared climate corner (= Übersicht) · 24 h back / 24 h ahead with
 //                                   rain and gusts · rain today · pressure trend · dew point
-//   klima_left  (4,189)  392x487  — 6-Tage Vorhersage (daswetter)
+//   klima_left  (4,189)  392x487  — Vorhersage (daswetter): next hours, 7 days
 //   klima_mid   (408,189)377x534  — Berlin: 5 rooms with today's min/max and a 24 h curve
 //   klima_right (797,189)377x534  — Lübkowsee: 3 rooms · Draußen: 2 outdoor modules · Garten: valves + soil sensors,
 //                                   folded to one line while nothing is watered
@@ -72,9 +72,15 @@ var CSS_BASE = `
 /* 24h temperature curve — what makes this row out-earn the overview card */
 .mv2 .room .spark{grid-column:1 / 5; grid-row:3; display:flex; align-items:center; gap:var(--s2); line-height:1.1; margin-top:2px; padding-top:1px; border-top:1px solid var(--border)}
 
-/* 6-TAGE VORHERSAGE */
+/* VORHERSAGE — four tiles for the next hours above seven day rows */
+.mv2 .hourly{display:grid; grid-template-columns:repeat(4,1fr); gap:var(--s2); flex:none; margin-bottom:var(--s1)}
+.mv2 .hcell{background:var(--bg); border-radius:var(--r3); padding:6px 0; display:grid; grid-template-columns:auto auto; justify-content:center; align-items:center; gap:1px 6px}
+.mv2 .hcell .hlab{grid-column:1 / 3; font-size:var(--t-cap); color:var(--muted); text-align:center; white-space:nowrap}
+.mv2 .hcell .hlab b{color:var(--text); font-weight:600}
+.mv2 .hcell img{display:block; width:34px; height:34px; object-fit:contain}
+.mv2 .hcell .htemp{font-size:20px; font-weight:600; line-height:1}
 .mv2 .fc{flex:1; display:grid; grid-auto-rows:minmax(0,1fr)}
-.mv2 .fcrow{display:grid; grid-template-columns:60px 44px auto 1fr auto; gap:var(--s3); align-items:center; border-top:1px solid var(--border); padding:var(--s2) 2px}
+.mv2 .fcrow{display:grid; grid-template-columns:60px 44px auto 1fr auto; gap:var(--s3); align-items:center; border-top:1px solid var(--border); padding:0 2px}
 .mv2 .fcrow:first-child{border-top:none}
 .mv2 .fcrow.we .dow{color:var(--blue)}
 .mv2 .fcrow .dow{font-size:20px; font-weight:600}
@@ -111,6 +117,7 @@ var OUTDOOR = NB + '.02-00-00-32-ae-a4';
 var RAINMOD = NB + '.05-00-00-05-d4-18';
 var FC = 'daswetter.0.NextDays.Location_1.Day_';   // + N + '.<field>'
 var HF = 'daswetter.0.NextHours.Location_1.';      // hourly: Day_d.Hour_h.<field> (hour_value "HH:00")
+var HOURS_AHEAD = [1, 3, 6, 12], FORECAST_DAYS = 7;
 // [display name, ioBroker module path]; outdoor modules have no CO₂ — they show the base station's pressure
 var GROUPS = [
     { title: 'Berlin', rooms: [
@@ -399,7 +406,7 @@ function fetchSparks(done) {
     });
 }
 
-// ===== 6-TAGE VORHERSAGE =====
+// ===== VORHERSAGE =====
 // hourly forecast at now+n hours, matched by day_value + clock-hour index (midnight = 24:00)
 function ymd(d) { return '' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2); }
 function hourFC(n) {
@@ -411,7 +418,7 @@ function hourFC(n) {
     for (var d = 1; d <= 4; d++) { if (sStr(HF + 'Day_' + d + '.day_value') === dayDate) { dayIdx = d; break; } }
     if (!dayIdx) return null;
     var base = HF + 'Day_' + dayIdx + '.Hour_' + clockH + '.';
-    return { n: n, hour: H, temp: sNum(base + 'temp_value'), rain: sNum(base + 'rain_value'), gust: sNum(base + 'windgusts_value') };
+    return { n: n, hour: H, temp: sNum(base + 'temp_value'), sym: sNum(base + 'symbol_value'), rain: sNum(base + 'rain_value'), gust: sNum(base + 'windgusts_value') };
 }
 function nextHours(count) {
     var hours = [];
@@ -419,11 +426,21 @@ function nextHours(count) {
     return hours;
 }
 
+function buildHourly() {
+    return '<div class="hourly">' + HOURS_AHEAD.map(function (n) {
+        var f = hourFC(n);
+        return '<div class="hcell"><div class="hlab"><span>+' + n + ' h</span>' + (f ? ' · <b>' + f.hour + ' Uhr</b>' : '') + '</div>'
+            + (f && f.sym != null ? wxImg(f.sym) : '<span></span>')
+            + (f && f.temp != null ? '<div class="htemp" style="color:' + comfortCol(f.temp) + '">' + Math.round(f.temp) + '°</div>' : '<div class="htemp">–</div>')
+            + '</div>';
+    }).join('') + '</div>';
+}
+
 function buildForecast() {
     var now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Berlin' }));
     // gather all days first to build a shared temperature scale for the range bars
     var days = [];
-    for (var i = 1; i <= 6; i++) {
+    for (var i = 1; i <= FORECAST_DAYS; i++) {
         var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (i - 1));
         days.push({
             mn: sNum(FC + i + '.Minimale_Temperatur_value'),
@@ -439,7 +456,7 @@ function buildForecast() {
     var grng = (gmax - gmin) || 1;
 
     var h = '<div class="card"><div class="card-h">Vorhersage</div><div class="card-body">'
-        + '<div class="fc">';
+        + buildHourly() + '<div class="fc">';
     // the first row is today: named "Heute", as a bare weekday read like a future day in the evening
     days.forEach(function (x, i) {
         var weekend = (x.dow === 0 || x.dow === 6);
