@@ -143,6 +143,7 @@ var GROUPS = [
 var ROOMS = GROUPS.reduce(function (all, g) { return all.concat(g.rooms); }, []);
 var INFLUX = 'influxdb.0';
 var SPARK = {};   // device_id -> [hourly mean temps over the last 24h]
+var RAIN_DAY = [];      // measured rain per full hour of the last 24 h: [{ ts, mm }]
 var OUTDOOR_DAY = [];   // the hero module's last 24 h with their times: [{ ts, m }]
 // InfluxDB device_id (the module's MAC) from its ioBroker path: '…70-ee-50-c3-9e-84' → '70:ee:50:c3:9e:84'.
 // Netatmo module names aren't unique (two base stations are both "Weather Station"), the MAC is.
@@ -264,9 +265,9 @@ function gustText(hours) {
     var top = Math.round(Math.max.apply(null, gusts)), col = top >= 75 ? RED : (top >= 50 ? AMBER : TEXT);
     return 'Böen bis <b style="color:' + col + '">' + top + '</b> km/h';
 }
-// one time axis, now in the middle: measured temperature to the left, forecast (dashed) and rain to the right.
-// past = [{ ts, m }], hours = nextHours(), nowMs = the moment the axis is centred on
-function outlookChart(past, hours, nowMs) {
+// one time axis, now in the middle: what was measured to the left, the forecast (temperature dashed) to the right.
+// past = [{ ts, m }], hours = nextHours(), nowMs = the moment the axis is centred on, rained = RAIN_DAY
+function outlookChart(past, hours, nowMs, rained = []) {
     var W = 520, H = 104, X0 = 26, TOP = 8, BASE = 84, PW = W - X0 - 6, RAIN_H = 40;
     function sx(h) { return X0 + (h + 24) / 48 * PW; }
     var sinceFullHour = new Date(nowMs).getMinutes() / 60;
@@ -281,10 +282,14 @@ function outlookChart(past, hours, nowMs) {
     function points(rows) { return rows.map(function (p) { return { x: sx(p.h), y: sy(p.t), t: p.t }; }); }
     function label(x, y, t, anchor) { return '<text x="' + x.toFixed(0) + '" y="' + y.toFixed(0) + '" fill="' + LBL + '" font-size="11" text-anchor="' + anchor + '">' + t + '</text>'; }
 
-    var maxRain = Math.max.apply(null, hours.map(function (h) { return h.rain || 0; }).concat([2]));   // 2 mm/h fills the height
-    var bars = hours.filter(function (h) { return h.rain >= 0.1; }).map(function (h) {
-        var bh = Math.max(3, h.rain / maxRain * RAIN_H), x = sx(h.n - sinceFullHour), w = Math.min(PW / 48 - 1.5, X0 + PW - x);
-        return w <= 0 ? '' : '<rect x="' + x.toFixed(1) + '" y="' + (BASE - bh).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1.5" fill="' + BLUE + '" opacity=".7"/>';
+    // each full hour from its start; the running one ends at now, the oldest one is cut at the left edge
+    var rain = rained.map(function (r) { var h = (r.ts - nowMs) / 3600000; return { from: Math.max(-24, h), to: Math.min(0, h + 1), mm: r.mm }; })
+        .concat(hours.map(function (h) { var from = h.n - sinceFullHour; return { from: from, to: Math.min(24, from + 1), mm: h.rain }; }))
+        .filter(function (r) { return r.mm >= 0.1 && r.to > r.from; });
+    var maxRain = Math.max.apply(null, rain.map(function (r) { return r.mm; }).concat([2]));   // 2 mm/h fills the height
+    var bars = rain.map(function (r) {
+        var bh = Math.max(3, r.mm / maxRain * RAIN_H), w = Math.max(1, sx(r.to) - sx(r.from) - 1.5);
+        return '<rect x="' + sx(r.from).toFixed(1) + '" y="' + (BASE - bh).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1.5" fill="' + BLUE + '" opacity=".7"/>';
     }).join('');
     var ticks = '';
     for (var t = Math.ceil((nowMs / 3600000) - 24) * 3600000; t <= nowMs + 24 * 3600000; t += 3600000) {
@@ -301,7 +306,7 @@ function outlookChart(past, hours, nowMs) {
 function buildOutlook() {
     var hours = nextHours(24);
     return '<div class="outlook"><div class="o-head"><span>letzte 24 h</span><span class="o-next"><span>' + rainText(hours) + '</span><span>' + gustText(hours) + '</span></span></div>'
-        + outlookChart(OUTDOOR_DAY, hours, Date.now()) + '</div>';
+        + outlookChart(OUTDOOR_DAY, hours, Date.now(), RAIN_DAY) + '</div>';
 }
 function buildHero() {
     var d = vcClimRead(getState);
@@ -393,7 +398,8 @@ function buildRight() {
 // into SPARK, then run `done` (the rooms re-render once the curves are in).
 function fetchSparks(done) {
     var mods = ROOMS.map(function (r) { return deviceId(r[1]); }).concat([deviceId(OUTDOOR)]);  // + hero outdoor
-    var pending = mods.length;
+    var pending = mods.length + 1;
+    function arrived() { if (--pending === 0 && typeof done === 'function') done(); }
     mods.forEach(function (mod) {
         var q = 'SELECT mean("Temperature") AS m FROM home_monitoring.autogen.weather_temperature_celsius'
             + " WHERE device_id='" + mod + "' AND time > now()-24h GROUP BY time(1h) fill(none)";
@@ -402,10 +408,16 @@ function fetchSparks(done) {
                 var rows = (res && res.result && res.result[0]) || [];
                 var vals = rows.map(function (x) { return x.m; }).filter(function (v) { return typeof v === 'number'; });
                 if (vals.length > 1) SPARK[mod] = vals;
-                if (mod === deviceId(OUTDOOR)) OUTDOOR_DAY = rows.filter(function (x) { return typeof x.m === 'number' && x.ts; });
+                if (mod === deviceId(OUTDOOR) && res && !res.error) OUTDOOR_DAY = rows.filter(function (x) { return typeof x.m === 'number' && x.ts; });
             } catch (e) { /* leave SPARK[mod] as-is */ }
-            if (--pending === 0 && typeof done === 'function') done();
+            arrived();
         });
+    });
+    var rainQuery = 'SELECT sum("Rain") AS mm FROM home_monitoring.autogen.weather_rain_mm'
+        + " WHERE device_id='" + deviceId(RAINMOD) + "' AND time > now()-24h GROUP BY time(1h) fill(none)";
+    sendTo(INFLUX, 'query', rainQuery, function (res) {
+        if (res && !res.error && res.result) RAIN_DAY = res.result[0] || [];
+        arrived();
     });
 }
 

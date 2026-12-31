@@ -52,7 +52,7 @@ design system, see `DESIGN_SYSTEM.md`):
 |---|---|
 | `vis_card.js` | **Global script** (`script.js.global.vis_card`): the shared VC_PAL palette tokens and `vcEsc`/`vcComma` helpers every tab derives from |
 | `main_v2.js` | Übersicht: hero, Klima tile grid, Woche, Tanken, Energie hub, Steuerung card, ribbon |
-| `klima_v2.js` | Wetter tab: outdoor hero with a 24 h outlook (rain, gusts), forecast, rooms grouped by place, Garten (folds to one line while nothing is watered) |
+| `klima_v2.js` | Wetter tab: outdoor hero with 24 h behind (temperature, measured rain) and 24 h ahead (plus gusts), forecast, rooms grouped by place, Garten (folds to one line while nothing is watered) |
 | `energy_tab_v2.js` | Energie: three-tier layout (Jetzt → 24h-Verlauf/Bilanz → Kontext) |
 | `steuerung_v2.js` | Steuerung tile grid (STAGE 1 display; the native tap-overlays in `vis/main/vis-views.json` are STAGE 2 and must be updated together with target changes) |
 | `musik_v2.js` | Musik band: Sonos rooms via jishi node-sonos-http-api |

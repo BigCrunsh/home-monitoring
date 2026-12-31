@@ -10,10 +10,10 @@ const vm = require('node:vm');
 const IOB = path.join(__dirname, '..', '..', 'integrations', 'iobroker');
 const BLUE = '#5080AC', AMBER = '#F1BE3D', RED = '#A00629', TEXT = '#CCCCCC';
 
-function load() {
+function load(sendTo = () => {}) {
     const ctx = {
         console: { log() {} }, getState: () => null, existsState: () => false,
-        setState() {}, createState() {}, on() {}, schedule() {}, setTimeout() {}, sendTo() {}
+        setState() {}, createState() {}, on() {}, schedule() {}, setTimeout() {}, sendTo
     };
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(IOB, 'vis_card.js'), 'utf8'), ctx);
@@ -74,4 +74,69 @@ test('chart: without measurements and forecast there is no chart', () => {
 test('chart: a forecast hour without a temperature breaks nothing', () => {
     const gap = hours(); gap[3].temp = null;
     assert.doesNotMatch(load().outlookChart([], gap, 0), /NaN|null|undefined/);
+});
+
+// left of now the chart showed only the temperature, so a day with 2,5 mm measured looked dry (owner, 2026-12-31)
+const NOON30 = Date.parse('2026-12-31T12:30:00Z'), HOUR = 3600000;
+const measured = (...rows) => rows.map(([hoursBack, mm]) => ({ ts: NOON30 - 0.5 * HOUR - hoursBack * HOUR, mm }));
+function rainBars(html) {
+    return (html.match(/<rect [^>]*>/g) || []).map((r) => {
+        const v = (name) => Number(r.match(new RegExp(' ' + name + '="([-\\d.]+)"'))[1]);
+        return { x: v('x'), w: v('width'), h: v('height') };
+    });
+}
+const nowX = (html) => Number(html.match(/<line x1="([\d.]+)"[^>]*stroke="#CCCCCC"/)[1]);
+
+test('measured rain: one bar per rainy hour left of now, none for dry hours', () => {
+    const h = load().outlookChart([], hours({ 4: 1 }), NOON30, measured([5, 0.4], [4, 0], [3, 0.101]));
+    const bars = rainBars(h), x = nowX(h);
+    assert.equal(bars.length, 3);
+    assert.equal(bars.filter((b) => b.x + b.w <= x).length, 2);
+});
+
+test('measured rain: same amount, same height as in the forecast', () => {
+    const [past, ahead] = rainBars(load().outlookChart([], hours({ 4: 1 }), NOON30, measured([5, 1])));
+    assert.equal(past.h, ahead.h);
+});
+
+test('measured rain: a downpour behind us scales the forecast down with it', () => {
+    const [past, ahead] = rainBars(load().outlookChart([], hours({ 4: 2 }), NOON30, measured([5, 8])));
+    assert.ok(Math.abs(past.h / ahead.h - 4) < 0.05);
+    assert.ok(past.h <= 40);
+});
+
+test('measured rain: the running hour ends at now', () => {
+    const h = load().outlookChart([], hours(), NOON30, measured([0, 1]));
+    const [bar] = rainBars(h);
+    assert.ok(bar.w > 0 && bar.x + bar.w <= nowX(h));
+});
+
+test('measured rain: an hour reaching past the left edge is cut there, an older one is dropped', () => {
+    const bars = rainBars(load().outlookChart([], hours(), NOON30, measured([24, 1], [25, 1])));
+    assert.equal(bars.length, 1);
+    assert.ok(bars[0].x >= 26);
+});
+
+test('measured rain: gaps in the readings draw nothing', () => {
+    const h = load().outlookChart([], hours(), NOON30, measured([3, null], [2, undefined]));
+    assert.equal(rainBars(h).length, 0);
+    assert.doesNotMatch(h, /NaN|undefined/);
+});
+
+test('measured rain: the hourly sums of the rain gauge reach the hero', () => {
+    const ts = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR;
+    const ctx = load((inst, cmd, q, cb) => cb({ result: [/sum\("Rain"\).*weather_rain_mm.*05:00:00:05:d4:18.*time\(1h\)/.test(q)
+        ? [{ ts, mm: 0.8 }] : (/temperature/.test(q) ? [{ ts, m: 5 }, { ts: ts + HOUR, m: 6 }] : [])] }));
+    ctx.fetchSparks();
+    assert.equal(rainBars(ctx.buildOutlook()).length, 1);
+});
+
+test('measured rain: a database error keeps the last known curve and rain', () => {
+    let down = false;
+    const ts = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR;
+    const ctx = load((inst, cmd, q, cb) => cb(down ? { error: 'down' } : { result: [/Rain/.test(q) ? [{ ts, mm: 0.8 }] : [{ ts, m: 5 }, { ts: ts + HOUR, m: 6 }]] }));
+    ctx.fetchSparks();
+    down = true;
+    ctx.fetchSparks();
+    assert.equal(rainBars(ctx.buildOutlook()).length, 1);
 });
