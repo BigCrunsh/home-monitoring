@@ -73,27 +73,19 @@ var CSS_BASE = `
 .mv2 .room .spark{grid-column:1 / 5; grid-row:3; display:flex; align-items:center; gap:var(--s2); line-height:1.1; margin-top:2px; padding-top:1px; border-top:1px solid var(--border)}
 
 /* 6-TAGE VORHERSAGE */
-.mv2 .fc{flex:1; display:flex; flex-direction:column}
-.mv2 .fcrow{display:grid; grid-template-columns:52px 30px auto 1fr auto; gap:var(--s2); align-items:center; border-top:1px solid var(--border); padding:var(--s2) 2px}
+.mv2 .fc{flex:1; display:grid; grid-auto-rows:minmax(0,1fr)}
+.mv2 .fcrow{display:grid; grid-template-columns:60px 44px auto 1fr auto; gap:var(--s3); align-items:center; border-top:1px solid var(--border); padding:var(--s2) 2px}
 .mv2 .fcrow:first-child{border-top:none}
 .mv2 .fcrow.we .dow{color:var(--blue)}
-.mv2 .fcrow .dow{font-size:var(--t-sub); font-weight:600}
-.mv2 .fcrow img{width:26px; height:26px; object-fit:contain}
+.mv2 .fcrow .dow{font-size:20px; font-weight:600}
+.mv2 .fcrow img{display:block; width:42px; height:42px; object-fit:contain}
 .mv2 .fcrow .cond{font-size:var(--t-cap); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .mv2 .fcrow .fcbar{position:relative; height:8px; border-radius:4px; background:var(--inset); align-self:center}
 .mv2 .fcrow .fcbar .fill{position:absolute; top:0; height:8px; border-radius:4px; min-width:6px}
 /* min sits left of the bar, max right of it — the numbers flank the range they describe.
    Both carry the comfort colour (min was previously muted-grey on the far right). */
-.mv2 .fcrow .tmin{font-size:var(--t-label); font-weight:600; white-space:nowrap; text-align:right; min-width:22px}
-.mv2 .fcrow .tmax{font-size:var(--t-label); font-weight:600; white-space:nowrap; text-align:left; min-width:22px}
-/* short-term hourly outlook (+1/3/6/12h) above the 6-day rows */
-.mv2 .hourly{display:grid; grid-template-columns:repeat(4,1fr); gap:var(--s2); flex:none}
-.mv2 .hcell{background:var(--bg); border-radius:var(--r3); padding:8px 4px; display:flex; flex-direction:column; align-items:center; gap:2px}
-.mv2 .hcell .hlab{font-size:var(--t-cap); color:var(--mute); font-weight:600}
-.mv2 .hcell .hico img{width:26px; height:26px; object-fit:contain}
-.mv2 .hcell .htemp{font-size:20px; font-weight:600; line-height:1}
-.mv2 .hcell .hclk{font-size:11px; color:var(--muted)}
-.mv2 .hdiv{height:1px; background:var(--border); margin:10px 0 8px; flex:none}
+.mv2 .fcrow .tmin{font-size:20px; font-weight:600; white-space:nowrap; text-align:right; min-width:34px}
+.mv2 .fcrow .tmax{font-size:20px; font-weight:600; white-space:nowrap; text-align:left; min-width:30px}
 
 /* GARTEN — in season a 3×3 grid (six valves, three soil sensors), otherwise one line */
 .mv2 .garden{flex:none}
@@ -119,7 +111,6 @@ var OUTDOOR = NB + '.02-00-00-32-ae-a4';
 var RAINMOD = NB + '.05-00-00-05-d4-18';
 var FC = 'daswetter.0.NextDays.Location_1.Day_';   // + N + '.<field>'
 var HF = 'daswetter.0.NextHours.Location_1.';      // hourly: Day_d.Hour_h.<field> (hour_value "HH:00")
-var HOURS_AHEAD = [1, 3, 6, 12];
 // [display name, ioBroker module path]; outdoor modules have no CO₂ — they show the base station's pressure
 var GROUPS = [
     { title: 'Berlin', rooms: [
@@ -420,26 +411,12 @@ function hourFC(n) {
     for (var d = 1; d <= 4; d++) { if (sStr(HF + 'Day_' + d + '.day_value') === dayDate) { dayIdx = d; break; } }
     if (!dayIdx) return null;
     var base = HF + 'Day_' + dayIdx + '.Hour_' + clockH + '.';
-    return { n: n, hour: H, clock: H + ' Uhr', temp: sNum(base + 'temp_value'), sym: sNum(base + 'symbol_value'),
-        rain: sNum(base + 'rain_value'), gust: sNum(base + 'windgusts_value') };
+    return { n: n, hour: H, temp: sNum(base + 'temp_value'), rain: sNum(base + 'rain_value'), gust: sNum(base + 'windgusts_value') };
 }
 function nextHours(count) {
     var hours = [];
     for (var n = 1; n <= count; n++) { var f = hourFC(n); if (f) hours.push(f); }
     return hours;
-}
-function buildHourly() {
-    var cells = '';
-    HOURS_AHEAD.forEach(function (n) {
-        var f = hourFC(n);
-        cells += '<div class="hcell"><div class="hlab">+' + n + ' h</div>'
-            + (f ? '<div class="hico">' + wxImg(f.sym) + '</div>'
-                + '<div class="htemp" style="color:' + comfortCol(f.temp) + '">' + (f.temp != null ? Math.round(f.temp) + '°' : '–') + '</div>'
-                + '<div class="hclk">' + f.clock + '</div>'
-                : '<div class="htemp" style="color:var(--mute)">–</div>')
-            + '</div>';
-    });
-    return '<div class="hourly">' + cells + '</div>';
 }
 
 function buildForecast() {
@@ -462,7 +439,7 @@ function buildForecast() {
     var grng = (gmax - gmin) || 1;
 
     var h = '<div class="card"><div class="card-h">Vorhersage</div><div class="card-body">'
-        + buildHourly() + '<div class="hdiv"></div><div class="fc">';
+        + '<div class="fc">';
     // the first row is today: named "Heute", as a bare weekday read like a future day in the evening
     days.forEach(function (x, i) {
         var weekend = (x.dow === 0 || x.dow === 6);

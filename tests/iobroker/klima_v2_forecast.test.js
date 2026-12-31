@@ -44,3 +44,10 @@ test('forecast: the weekday column is wide enough for "Heute"', () => {
     const col = Number(src.match(/\.fcrow\{display:grid; grid-template-columns:(\d+)px/)[1]);
     assert.ok(col >= 46, 'weekday column is ' + col + 'px');
 });
+
+// the +1/+3/+6/+12 h tiles repeated what the hero's outlook curve shows (owner, 2026-12-31)
+test('forecast: only the six days, no hourly tiles', () => {
+    const h = loadKlima().buildForecast();
+    assert.doesNotMatch(h, /\+\d+ h/);
+    assert.equal((h.match(/class="fcrow/g) || []).length, 6);
+});
