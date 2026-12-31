@@ -19,7 +19,7 @@ const AMBER = '#F1BE3D', GREEN = '#b5fb5b', MUTED = '#8A8A8A';
 
 // the whole script booted with the clock fixed at `isoBerlin` (an offset-free local Berlin time).
 // `months` = { 'YYYY-MM': { cost, kwh } } is what InfluxDB holds for each completed month.
-// `days` = [[local date, cost, kwh], ...]: the last_day values stored on that date, i.e. the day before it.
+// `days` = [[local date, cost], ...]: the last_day values stored on that date, i.e. the day before it.
 function load(isoBerlin, states, months, days) {
     const fixed = new RealDate(new RealDate(isoBerlin + '+02:00').getTime());
     class FakeDate extends RealDate {
@@ -31,9 +31,7 @@ function load(isoBerlin, states, months, days) {
     const queries = [], written = {};
     function answer(statement) {
         if (/period = 'last_day'/.test(statement)) {
-            const i = /electricity_costs_euro/.test(statement) ? 1 : 2, field = i === 1 ? 'cost' : 'kwh';
-            return (days || []).filter((d) => d[i] != null)
-                .map((d) => ({ ts: new RealDate(d[0] + 'T00:00:00+02:00').getTime(), [field]: d[i] }));
+            return (days || []).map((d) => ({ ts: new RealDate(d[0] + 'T00:00:00+02:00').getTime(), cost: d[1] }));
         }
         const m = statement.match(/period = 'last_month'.*time >= '(\d{4}-\d{2})-01/);
         if (!m) return [];
@@ -78,10 +76,10 @@ const HISTORY = {
 };
 // owner review 2026-10-31: the 13-month chart is the card's main figure; the month sits as one
 // summary line above it (+ the usage/price split), the year as one line below it
-// the month line (with its usage/price split) runs up to the chart; the year line is the last one
+// the month line (with its usage/price split) runs up to the chart; the year pair is the last one
 function rowOf(html, label) {
     assert.ok(html.indexOf('>' + label + '<') >= 0, 'row not found: ' + label);
-    if (/^\d{4}$/.test(label)) return html.slice(html.indexOf('<div class="kyear"'));
+    if (/^\d{4}$/.test(label)) return html.slice(html.indexOf('<div class="kpair kyear"'));
     return html.slice(html.indexOf('<div class="ksum"'), html.indexOf('<div class="mchart"'));
 }
 function booted(isoBerlin, states, months) {
@@ -123,7 +121,7 @@ test('kosten: the year forecast adds last year\'s remaining months to the rest o
     const r = rowOf(booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod(), '2026');
     // 240 so far + (40 - 20) rest of October + 80 Nov + 100 Dec last year
     assert.match(r, new RegExp('color:' + GREEN + '">440 €'));
-    assert.match(r, /▼ 20 % vs\. 2025/);
+    assert.match(r, />▼ 20 %</);
 });
 
 test('kosten: the thirteen completed months are read with first(), from the start of each following month', () => {
@@ -241,10 +239,10 @@ test('kosten: without last year\'s month there is no comparison line', () => {
     assert.doesNotMatch(h, /class="yl"/);
 });
 
-test('kosten: the month and year lines sit above and below the chart', () => {
+test('kosten: the month line sits above, the year pair below the chart', () => {
     const h = booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod();
     assert.ok(h.indexOf('class="ksum"') < h.indexOf('class="mchart"'));
-    assert.ok(h.indexOf('class="mchart"') < h.indexOf('class="kyear"'));
+    assert.ok(h.indexOf('class="mchart"') < h.indexOf('class="kpair kyear"'));
     assert.doesNotMatch(h, /class="trk"|class="chips"/);
 });
 
@@ -271,58 +269,89 @@ test('kosten: the card fills its 642 × 302 widget and names the energy-only bas
     assert.doesNotMatch(h, /\d,\d\d €/);
 });
 
-// owner, 2026-12-29: month against the month before and yesterday against the day before, both grey: they
-// inform, while the verdict colour stays with the year-ago comparison (every autumn month beats its predecessor)
-function withDays(days, months) {
-    const ctx = load('2026-10-16T12:00:00', NOW, months || HISTORY, days);
+// owner, 2026-12-31: beside the month chart the text lines "3,05 € ▲ 31 % vs. Vortag · 2,33 €" were confusing.
+// Yesterday and the year are now drawn like the month: a pair of bars, each with its amount, change beside them
+function withDays(days, states) {
+    const ctx = load('2026-10-16T12:00:00', states || NOW, HISTORY, days);
     ctx.queryMonthHistory();
     ctx.queryDays();
     return ctx.buildPeriod();
 }
-const dayRow = (h) => (h.indexOf('class="kday"') < 0 ? null : h.slice(h.indexOf('class="kday"'), h.indexOf('class="kyear"')));
+const dayPair = (h) => (h.indexOf('class="kpair kday"') < 0 ? null : h.slice(h.indexOf('class="kpair kday"'), h.indexOf('class="kpair kyear"')));
+const yearPair = (h) => h.slice(h.indexOf('class="kpair kyear"'));
+const barWidths = (html) => (html.match(/width:[\d.]+%/g) || []).map((w) => parseFloat(w.slice(6)));
 
-test('kosten: the month also shows its change against the month before, grey', () => {
-    const h = booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod();
-    // 40 € forecast vs. 19 € in September
-    assert.match(h, /<div class="kk">▲ 111 % vs\. Sep · 19 €<\/div>/);
-});
-
-test('kosten: without the month before there is no such line', () => {
-    const h = booted('2026-10-16T12:00:00', NOW, Object.assign({}, HISTORY, { '2026-09': undefined })).buildPeriod();
-    assert.doesNotMatch(h, /vs\. Sep/);
-});
-
-test('kosten: when the month before already stands in for last year it is not repeated', () => {
-    const h = booted('2026-10-16T12:00:00', NOW, Object.assign({}, HISTORY, { '2025-10': undefined })).buildPeriod();
-    assert.equal(h.match(/vs\. Sep/g).length, 1);
-});
-
-test('kosten: yesterday is compared with the day before, grey, between the chart and the year', () => {
-    const h = withDays([['2026-10-15', 4.00, 14.8], ['2026-10-16', 1.60, 5.08]]);
-    const r = dayRow(h);
-    assert.match(r, /Gestern/);
-    assert.match(r, /style="color:#CCCCCC">1,60 €/);
-    assert.match(r, new RegExp('class="kd" style="color:' + MUTED + '">▼ 60 % vs\\. Vortag · 4,00 €'));
-    assert.match(r, /5,1 kWh/);
-    assert.ok(h.indexOf('class="mchart"') < h.indexOf('class="kday"'));
+test('kosten: yesterday and the day before are two bars on one scale, grey', () => {
+    const r = dayPair(withDays([['2026-10-15', 4.00], ['2026-10-16', 1.60]]));
+    assert.match(r, /Gestern<[\s\S]*1,60 €<[\s\S]*Vorgestern<[\s\S]*4,00 €</);
+    assert.deepEqual(barWidths(r), [40, 100]);
+    assert.match(r, new RegExp('class="pd" style="color:' + MUTED + '">▼ 60 %<'));
+    assert.doesNotMatch(r, /vs\.|kWh/);
 });
 
 test('kosten: without the day before, yesterday stands without a comparison', () => {
-    const r = dayRow(withDays([['2026-10-16', 1.60, 5.08]]));
+    const r = dayPair(withDays([['2026-10-16', 1.60]]));
     assert.match(r, /1,60 €/);
-    assert.doesNotMatch(r, /Vortag|NaN|Infinity/);
+    assert.doesNotMatch(r, /Vorgestern|%<|NaN|Infinity/);
 });
 
-test('kosten: shortly after midnight, while Tibber still repeats the day before, there is no yesterday row', () => {
-    assert.equal(dayRow(withDays([['2026-10-15', 4.00, 14.8], ['2026-10-16', 4.00, 14.8]])), null);
+test('kosten: a day before that cost nothing gives no percentage', () => {
+    const r = dayPair(withDays([['2026-10-15', 0], ['2026-10-16', 1.60]]));
+    assert.match(r, /0,00 €/);
+    assert.doesNotMatch(r, /class="pd"|NaN|Infinity/);
+});
+
+test('kosten: two days without any cost draw empty bars', () => {
+    assert.doesNotMatch(withDays([['2026-10-15', 0.004], ['2026-10-16', 0]]), /NaN|Infinity/);
+});
+
+test('kosten: shortly after midnight, while Tibber still repeats the day before, there is no yesterday pair', () => {
+    assert.equal(dayPair(withDays([['2026-10-15', 4.00], ['2026-10-16', 4.00]])), null);
 });
 
 test('kosten: a stale last day is not passed off as yesterday', () => {
-    assert.equal(dayRow(withDays([['2026-10-14', 3.00, 9], ['2026-10-15', 4.00, 14.8]])), null);
+    assert.equal(dayPair(withDays([['2026-10-14', 3.00], ['2026-10-15', 4.00]])), null);
 });
 
-test('kosten: an Influx error leaves the yesterday row out', () => {
+test('kosten: an Influx error leaves the yesterday pair out, the year keeps its place on the right', () => {
     const ctx = load('2026-10-16T12:00:00', NOW, 'error');
     assert.doesNotThrow(() => ctx.queryDays());
-    assert.equal(dayRow(ctx.buildPeriod()), null);
+    const h = ctx.buildPeriod();
+    assert.equal(dayPair(h), null);
+    assert.match(h, /<div class="kpairs"><div class="kpair"><\/div><div class="kpair kyear">/);
+});
+
+test('kosten: the year is a pair with last year, the part already spent solid inside the forecast', () => {
+    const r = yearPair(withDays([]));
+    // 440 € forecast, 240 € so far, 550 € last year
+    assert.deepEqual(barWidths(r), [80, 43.6, 100]);
+    assert.match(r, /2026<[\s\S]*440 €<[\s\S]*2025<[\s\S]*550 €</);
+    assert.match(r, new RegExp('class="pd" style="color:' + GREEN + '">▼ 20 %<'));
+    assert.match(r, /class="pl">2026<span class="pn">Prognose</);
+    assert.doesNotMatch(r, /bisher|vs\./);
+});
+
+test('kosten: without last year the year stands alone, still named a forecast', () => {
+    const r = yearPair(withDays([], Object.assign({}, NOW, { cost_last_year: undefined })));
+    assert.match(r, /440 €/);
+    assert.match(r, />Prognose</);
+    assert.doesNotMatch(r, /2025|class="pd"|NaN|Infinity/);
+});
+
+test('kosten: a year without a forecast yet shows what is spent, unjudged', () => {
+    const ctx = load('2026-01-02T12:00:00', Object.assign({}, NOW, { cost_this_month: 5, cost_this_year: 5 }), 'error');
+    const r = yearPair(ctx.buildPeriod());
+    assert.match(r, new RegExp('class="pv" style="color:#CCCCCC">5 €'));
+    assert.match(r, /550 €/);
+    assert.doesNotMatch(r, /Prognose|class="pd"/);
+});
+
+test('kosten: a year without any reading shows a dash and does not throw', () => {
+    const r = yearPair(withDays([], Object.assign({}, NOW, { cost_this_year: undefined })));
+    assert.match(r, />–</);
+    assert.doesNotMatch(r, /Prognose|NaN|class="pd"/);
+});
+
+test('kosten: the month before has its bar beside this one, no extra text line', () => {
+    assert.doesNotMatch(booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod(), /vs\. Sep/);
 });

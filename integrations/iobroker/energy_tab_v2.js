@@ -8,7 +8,7 @@
 //              Verbraucht = Solar+aus Akku+Netz) so autarky is VISIBLE and the balance closes;
 //              + "Kosten heute · gespart" (the Tag row moved here from the Kosten card)
 //   Heizung  — a ribbon beside the nav (2026-10-31), the two circuits stacked
-//   Kosten   — 13-month bars as the main figure; month line (vs. same month last year + usage/price split) above, year line below
+//   Kosten   — 13-month bars as the main figure; month line (vs. same month last year + usage/price split) above; yesterday and the year as bar pairs below
 //   Preis    — native 15-min step-LINE, tier-colored via p20/p80 (guide lines); a line is
 //              legitimate on a truncated axis — the v3 bars-from-0,20 baseline error is gone
 // Concept + mockups: claude.ai/code/artifact/3ef9905f (session private-home-monitoring).
@@ -83,11 +83,10 @@ var CSS = `
 .et3 .hz .hbig{font-size:24px;font-weight:700;line-height:1;color:var(--text)}
 .et3 .hz .hst{font-size:15px;font-weight:600}
 .et3 .hz .hv{text-align:right}
-/* kosten — one summary line per period (label · forecast · change · bisher) around the main figure */
-.et3 .ksum,.et3 .kday,.et3 .kyear{display:flex;align-items:baseline;gap:12px;flex-shrink:0}
+/* kosten — the month's summary line (label · forecast · change · bisher) above the main figure */
+.et3 .ksum{display:flex;align-items:baseline;gap:12px;flex-shrink:0}
 .et3 .kl{font-size:14px;color:var(--muted);width:52px;flex-shrink:0}
 .et3 .kv{font-size:26px;font-weight:700;line-height:1;white-space:nowrap}
-.et3 .kday .kv,.et3 .kyear .kv{font-size:18px}
 .et3 .kd{font-size:14px;font-weight:600;white-space:nowrap}
 .et3 .kb{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
 .et3 .kf{float:left;margin-left:-64px}
@@ -108,6 +107,15 @@ var CSS = `
 .et3 .mb .mbd{position:absolute;left:0;right:0;bottom:0;border-radius:3px 3px 0 0}
 .et3 .mb .mv{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;color:var(--text);z-index:1;background:var(--surface);padding:0 3px 2px;border-radius:3px;bottom:calc(100% + 2px)}
 .et3 .mm{font-size:11px;color:var(--muted)}
+/* yesterday | year below the chart, each a pair of bars: now over before, amounts right, change beside */
+.et3 .kpairs{display:flex;gap:28px;flex-shrink:0;border-top:1px solid var(--track);padding-top:8px}
+.et3 .kpair{flex:1;display:grid;grid-template-columns:auto 1fr auto 58px;gap:5px 10px;align-items:center;white-space:nowrap;font-size:14px;color:var(--muted)}
+.et3 .kpair .pl{color:var(--text);font-weight:600}
+.et3 .kpair .pt{height:8px;position:relative}
+.et3 .kpair .pt i{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
+.et3 .kpair .pv{text-align:right;font-size:15px;font-weight:600}
+.et3 .kpair .pd{grid-row:1;grid-column:4;text-align:right;font-size:15px;font-weight:600}
+.et3 .kpair .pn{font-size:12px;font-weight:400;color:var(--muted);margin-left:6px}
 /* bilanz bottom rows — label | value | note columns, same table grammar as the other right cards */
 .et3 .brow{display:flex;align-items:baseline;gap:8px}
 .et3 .brow .bl{flex:1;font-size:15px;color:var(--muted)}
@@ -571,18 +579,15 @@ function queryMonthHistory() {
         })(key - back);
     }
 }
-// what Tibber reported on each of the last days as the day before (last_day): [{ ts, cost, kwh }]
+// what Tibber reported on each of the last days as the day before (last_day): [{ ts, cost }]
 var DAYS = [];
 function queryDays() {
-    var where = " WHERE period = 'last_day' AND time > now() - 3d", perDay = " GROUP BY time(1d) fill(none) tz('Europe/Berlin')";
     sendTo('influxdb.0', 'query',
-        'SELECT last(cost) AS cost FROM home_monitoring.autogen.electricity_costs_euro' + where + perDay
-        + '; SELECT last(consumption) AS kwh FROM home_monitoring.autogen.electricity_consumption_kwh' + where + " AND source = 'grid'" + perDay,
+        "SELECT last(cost) AS cost FROM home_monitoring.autogen.electricity_costs_euro WHERE period = 'last_day' AND time > now() - 3d"
+        + " GROUP BY time(1d) fill(none) tz('Europe/Berlin')",
         function (result) {
             if (result.error || !result.result) return;
-            var kwh = {};
-            (result.result[1] || []).forEach(function (r) { kwh[r.ts] = r.kwh; });
-            DAYS = (result.result[0] || []).map(function (r) { return { ts: r.ts, cost: r.cost, kwh: kwh[r.ts] }; });
+            DAYS = result.result[0] || [];
         });
 }
 function reportedOn(dayKey) {
@@ -606,11 +611,6 @@ function judgeYoY(s, mk, cost, kwh, ly) {
         s.usage = 'Verbrauch ' + change(pctOf(kwh, ly.kwh)) + ' · Ø-Preis ' + change(pctOf(cost / kwh, ly.cost / ly.kwh));
     }
 }
-// information only, never a verdict: every autumn month is dearer than the one before
-function vsMonthBefore(mk, cost, b) {
-    var before = histOf(mk - 1, b).cost;
-    return before != null && before > 0.01 ? change(pctOf(cost, before)) + ' vs. ' + shortMonth(mk - 1) + ' · ' + eur0(before) : '';
-}
 function monthStats(b) {
     var key = monthKey(b);
     var daysInMonth = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
@@ -624,7 +624,6 @@ function monthStats(b) {
         s.prev = ly.cost;
         if (prog != null) {
             judgeYoY(s, key, prog, kwhProg, ly);
-            s.mom = vsMonthBefore(key, prog, b);
         }
         return s;
     }
@@ -642,7 +641,6 @@ function endedMonthStats(b) {
     var s = { key: mk, cur: h.cost, prog: h.cost, col: TEXT, deltaCol: LBL, delta: '', usage: '', ended: true };
     if (ly.cost != null && ly.cost > 0.01) {
         judgeYoY(s, mk, h.cost, h.kwh, ly);
-        s.mom = vsMonthBefore(mk, h.cost, b);
     }
     return s;
 }
@@ -665,17 +663,12 @@ function yearStats(b, monthProg) {
     var cur = tibber('cost_this_year'), prev = tibber('cost_last_year');
     var prog = yearForecast(b, cur, monthProg);
     if (prog == null && cur != null && yElapsed > 0.1) prog = cur / yElapsed;
-    var s = { cur: cur, prog: prog, prev: prev, col: TEXT, deltaCol: LBL, delta: '', usage: '' };
-    if (prog != null && prev != null && prev > 0.01) {
-        s.col = verdictCol(prog, prev);
-        s.deltaCol = s.col;
-        s.delta = change(pctOf(prog, prev)) + ' vs. ' + (b.getFullYear() - 1) + ' · ' + eur0(prev);
-    }
-    return s;
+    var judged = prog != null && prev != null && prev > 0.01;
+    return { cur: cur, prog: prog, prev: prev, col: judged ? verdictCol(prog, prev) : TEXT };
 }
-// one period as one line: label · forecast in its verdict colour · change · "bisher" right
-function costLine(cls, label, s) {
-    return '<div class="' + cls + '"><span class="kl">' + label + '</span>'
+// the month as one line: label · forecast in its verdict colour · change · "bisher" right
+function monthLine(s) {
+    return '<div class="ksum"><span class="kl">' + shortMonth(s.key) + '</span>'
         + '<span class="kv" style="color:' + s.col + '">' + eur0(s.prog) + '</span>'
         + (s.delta ? '<span class="kd" style="color:' + s.deltaCol + '">' + s.delta + '</span>' : '')
         + '<span class="kb">' + (s.ended ? 'abgeschlossen' : 'bisher ' + eur0(s.cur)) + '</span></div>';
@@ -685,14 +678,37 @@ function usageLine(s) {
     var forecast = s.prog != null && !s.ended ? '<span class="kf">Prognose</span>' : '';
     return forecast || s.usage ? '<div class="kk">' + forecast + (s.usage || '&nbsp;') + '</div>' : '';
 }
-// yesterday against the day before; left out until Tibber has reported yesterday (it repeats the day before until then)
-function dayLine() {
+function eur2(v) { return comma(v, 2) + ' €'; }
+// a period over the one before it, as two bars on one scale. p: { cls, label, now, col, spent?, note?,
+// beforeLabel, before, change? }; `spent` is drawn solid inside the forecast tint, as in the month chart
+function costPair(p, format) {
+    var max = Math.max(p.now || 0, p.before || 0);
+    function bar(v, col, opacity) {
+        return '<i style="width:' + (max > 0 ? (v || 0) / max * 100 : 0).toFixed(1) + '%;background:' + col + ';opacity:' + opacity + '"></i>';
+    }
+    return '<div class="kpair ' + p.cls + '"><span class="pl">' + p.label + (p.note ? '<span class="pn">' + p.note + '</span>' : '') + '</span>'
+        + '<span class="pt">' + (p.spent != null ? bar(p.now, p.col, 0.35) + bar(p.spent, p.col, 1) : bar(p.now, p.col, 1)) + '</span>'
+        + '<span class="pv" style="color:' + p.col + '">' + format(p.now) + '</span>'
+        + (p.change ? '<span class="pd" style="color:' + (p.col === TEXT ? LBL : p.col) + '">' + p.change + '</span>' : '')
+        + (p.before != null ? '<span>' + p.beforeLabel + '</span><span class="pt">' + bar(p.before, LBL, 0.45) + '</span><span class="pv">' + format(p.before) + '</span>' : '') + '</div>';
+}
+// left empty until Tibber has reported yesterday (it repeats the day before until then)
+function dayPair() {
     var today = dayKeyBerlin(new Date()), yesterday = reportedOn(today), before = reportedOn(dayKeyBefore(today));
-    if (!yesterday || yesterday.cost == null || (before && before.cost === yesterday.cost)) return '';
-    var delta = before && before.cost > 0.01
-        ? '<span class="kd" style="color:' + LBL + '">' + change(pctOf(yesterday.cost, before.cost)) + ' vs. Vortag · ' + comma(before.cost, 2) + ' €</span>' : '';
-    return '<div class="kday"><span class="kl">Gestern</span><span class="kv" style="color:' + TEXT + '">' + comma(yesterday.cost, 2) + ' €</span>'
-        + delta + (yesterday.kwh != null ? '<span class="kb">' + comma(yesterday.kwh, 1) + ' kWh</span>' : '') + '</div>';
+    if (!yesterday || yesterday.cost == null || (before && before.cost === yesterday.cost)) return '<div class="kpair"></div>';
+    var prev = before ? before.cost : null;
+    return costPair({
+        cls: 'kday', label: 'Gestern', now: yesterday.cost, col: TEXT, beforeLabel: 'Vorgestern', before: prev,
+        change: prev > 0.01 ? change(pctOf(yesterday.cost, prev)) : ''
+    }, eur2);
+}
+function yearPair(year, s) {
+    var forecast = s.prog != null;
+    return costPair({
+        cls: 'kyear', label: year, now: forecast ? s.prog : s.cur, col: s.col, spent: forecast ? s.cur : null,
+        note: forecast ? 'Prognose' : '', beforeLabel: year - 1, before: s.prev,
+        change: forecast && s.prev > 0.01 ? change(pctOf(s.prog, s.prev)) : ''
+    }, eur0);
 }
 // the card's main figure: the 13 completed months and this one, every bar with
 // its amount. Past months muted, the year-ago month of the line above white (and the dashed line at it),
@@ -730,12 +746,10 @@ function buildPeriod() {
     // until the new month has a forecast, its line would only read "–": show the month just ended instead
     var top = (m.prog == null && endedMonthStats(b)) || m;
     var body = '<div class="card">' + cardH('Kosten · Netzbezug', 'Energie ohne Grundgebühr')
-        + costLine('ksum', shortMonth(top.key), top)
+        + monthLine(top)
         + usageLine(top)
-        + (top.mom ? '<div class="kk">' + top.mom + '</div>' : '')
         + monthChart(b, m, top.key - 12)
-        + dayLine()
-        + costLine('kyear', String(b.getFullYear()), y)
+        + '<div class="kpairs">' + dayPair() + yearPair(b.getFullYear(), y) + '</div>'
         + '</div>';
     return fo(642, 302, body);
 }
