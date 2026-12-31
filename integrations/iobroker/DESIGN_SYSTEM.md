@@ -59,9 +59,9 @@ automatically. Equal top/bottom breathing room comes from the hero's symmetric v
 Layout L→R: temp(+min/max) · weather(+humidity/pressure) · clock(+date) · moon(+rise/set).
 
 The left corner (temp + weather, with its freshness caption) is **one shared component**:
-`vcClimCluster` + `VC_CLIM_CSS` in `vis_card.js`. Übersicht and Klima both reference it — never
-rebuild it in a tab (a guard test fails if one does). Klima fills the other two slots with its own
-drill-down extras (24 h outdoor curve · rain / pressure trend / dew point).
+`vcClimCluster` + `VC_CLIM_CSS` in `vis_card.js`. Übersicht and the Wetter tab (`klima_v2.js`) both reference it — never
+rebuild it in a tab (a guard test fails if one does). Wetter fills the other two slots with its own
+drill-down extras (24 h back + 24 h ahead with rain and gusts · rain today / pressure trend / dew point).
 
 **Freshness** (same rule as Room, `vcFreshness`: >60 min stale, >6 h or unknown dead). A small
 `.h-age` caption hangs *below* the temp column (out of flow, so the baseline above is untouched):
@@ -74,7 +74,7 @@ Two tiers, centred in the tile: **name** (primary, 17 px) with the **operational
 last-update · battery icon + %, coloured by `vcBattSem`) directly beneath → the **temperature** big on the
 left with **environmental** (CO₂ over humidity, stacked) beside it on the right. Outdoor modules have no
 CO₂: their top line is the base station's **air pressure** behind a gauge icon (the icon stands in
-for the "mbar" unit — neither the tile nor the Klima row has the width), the value coloured like a Wetterhäuschen by `vcPressureColor` — rising green,
+for the "mbar" unit — neither the tile nor the Wetter row has the width), the value coloured like a Wetterhäuschen by `vcPressureColor` — rising green,
 falling blue, stable white. The hero's pressure uses the same colouring. The round thermo icon spans the
 name + operational lines. This compact tile is what lets Übersicht fit 8 rooms (2×4) in the nav-pinned
 left column; a five-character temperature (−10,2) drops to the narrower size so the values still fit.

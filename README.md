@@ -25,7 +25,7 @@ Active:
 - [Tibber](https://tibber.com/) - Dynamic electricity tariff: hourly prices, consumption, costs
 - SAM Digital - Heating system gateway (flow/return/storage temperatures, valve signals)
 - Shelly 3EM - Live grid power at the connection point (via MQTT into ioBroker; anchors the real-time energy states)
-- [Gardena](https://www.gardena.com/de/produkte/smart/) - Smart irrigation: 6 watering zones + soil sensors. Two clients share the rate-limited Gardena API: the **systemd service** `home-monitoring-gardena` (a long-running WebSocket daemon — not cron) writes the `garden_*` history to InfluxDB, and the ioBroker `smartgarden` adapter is what the dashboard uses — Steuerung starts/stops watering through it, Klima and Diagnose read its soil sensors and valve. Neither has shown throttling; the adapter's `monitoringRateLimits` is on (2026-10-31) so it would show in the ioBroker log. Dashboard: the Bewässerung panel on the Weather view.
+- [Gardena](https://www.gardena.com/de/produkte/smart/) - Smart irrigation: 6 watering zones + soil sensors. Two clients share the rate-limited Gardena API: the **systemd service** `home-monitoring-gardena` (a long-running WebSocket daemon — not cron) writes the `garden_*` history to InfluxDB, and the ioBroker `smartgarden` adapter is what the dashboard uses — Steuerung starts/stops watering through it, Wetter and Diagnose read its soil sensors and valve. Neither has shown throttling; the adapter's `monitoringRateLimits` is on (2026-10-31) so it would show in the ioBroker log. Dashboard: the Garten card on the Wetter tab; it folds to one line after three weeks without watering.
 
 Currently disabled (cron entries commented out):
 
