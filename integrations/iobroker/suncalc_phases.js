@@ -27,10 +27,23 @@ createState('day_length_change_week', undefined, {type: 'number', unit: 'min', r
 createState('moonrise', '', {type: 'string'});
 createState('moonset', '', {type: 'string'});
  
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
 
 function dayLengthMinutes(sunTimes) {
    return (sunTimes.sunset - sunTimes.sunrise) / 60000;
+}
+
+function berlinDay(date) {
+   return date.toLocaleDateString('sv-SE', {timeZone: 'Europe/Berlin'});   // YYYY-MM-DD, sorts by date
+}
+
+// suncalc searches one day of the Pi's clock (London time), so a moonrise shortly after midnight in Berlin
+// is found under the day before. A Berlin day without the event gets the next one.
+function moonEvent(name, now) {
+   return [-1, 0, 1, 2]
+      .map((days) => suncalc.getMoonTimes(new Date(now.getTime() + days * DAY_MS), latitude, longitude)[name])
+      .find((date) => date && berlinDay(date) >= berlinDay(now));
 }
 
 function getStats() {
@@ -53,22 +66,16 @@ function getStats() {
       latitude,
       longitude,
    );
-   const moonTimes = suncalc.getMoonTimes(
-      now,
-      latitude,
-      longitude,
-   );
 
    const hhmm = {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'};
-   // suncalc omits rise/set on days the moon never crosses the horizon
    const clock = (date) => date ? date.toLocaleString('de-DE', hhmm) : '–';
    setState('sunrise', clock(sunTimes.sunrise), true);
    setState('sunset', clock(sunTimes.sunset), true);
    const weekAgo = suncalc.getTimes(new Date(now.getTime() - WEEK_MS), latitude, longitude);
    const change = Math.round(dayLengthMinutes(sunTimes) - dayLengthMinutes(weekAgo));
    setState('day_length_change_week', change || 0, true);   // || 0 turns -0 into 0
-   setState('moonrise', clock(moonTimes.rise), true);
-   setState('moonset', clock(moonTimes.set), true);
+   setState('moonrise', clock(moonEvent('rise', now)), true);
+   setState('moonset', clock(moonEvent('set', now)), true);
 }
  
 getStats(); // Skriptstart
