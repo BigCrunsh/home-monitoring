@@ -606,7 +606,7 @@ function pctOf(now, before) { return Math.round((now / before - 1) * 100); }
 function judgeYoY(s, mk, cost, kwh, ly) {
     s.col = verdictCol(cost, ly.cost);
     s.deltaCol = s.col;
-    s.delta = change(pctOf(cost, ly.cost)) + ' vs. ' + shortMonth(mk) + ' ' + String((Math.floor(mk / 12) - 1) % 100) + ' · ' + eur0(ly.cost);
+    s.delta = change(pctOf(cost, ly.cost)) + ' vs. ' + shortMonth(mk) + ' ' + String((Math.floor(mk / 12) - 1) % 100);
     if (kwh != null && kwh > 0 && ly.kwh != null && ly.kwh > 0) {
         s.usage = 'Verbrauch ' + change(pctOf(kwh, ly.kwh)) + ' · Ø-Preis ' + change(pctOf(cost / kwh, ly.cost / ly.kwh));
     }
@@ -630,7 +630,7 @@ function monthStats(b) {
     var prevCost = histOf(key - 1, b).cost;
     s.prev = prevCost != null ? prevCost : tibber('cost_last_month');
     if (prog != null && s.prev != null && s.prev > 0.01) {
-        s.delta = change(pctOf(prog, s.prev)) + ' vs. ' + shortMonth(key - 1) + ' · ' + eur0(s.prev);
+        s.delta = change(pctOf(prog, s.prev)) + ' vs. ' + shortMonth(key - 1);
     }
     return s;
 }

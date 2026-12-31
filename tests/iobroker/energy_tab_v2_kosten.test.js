@@ -92,8 +92,15 @@ test('kosten: the month is judged against the same month last year', () => {
     const r = rowOf(booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod(), 'Okt');
     // 40 € forecast vs. 50 € in Oct 2025
     assert.match(r, new RegExp('class="kv" style="color:' + GREEN + '">40 €'));
-    assert.match(r, /▼ 20 % vs\. Okt 25 · 50 €/);
+    assert.match(r, />▼ 20 % vs\. Okt 25</);
     assert.match(r, /bisher 20 €/);
+});
+
+// the white bar right below already says it (owner, 2026-12-31)
+test('kosten: the month line does not repeat the year-ago amount its bar carries', () => {
+    const h = booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod();
+    assert.doesNotMatch(rowOf(h, 'Okt'), /50 €/);
+    assert.match(h, /class="mb yoy"[^>]*><span class="mv">50 €</);
 });
 
 test('kosten: the month line says whether usage or price moved the cost', () => {
@@ -107,7 +114,7 @@ test('kosten: without last year\'s month the previous month is shown grey, witho
     const history = Object.assign({}, HISTORY, { '2025-10': undefined });
     const r = rowOf(booted('2026-10-16T12:00:00', NOW, history).buildPeriod(), 'Okt');
     assert.match(r, new RegExp('class="kv" style="color:#CCCCCC">40 €'));
-    assert.match(r, new RegExp('class="kd" style="color:' + MUTED + '">▲ 111 % vs\\. Sep · 19 €'));
+    assert.match(r, new RegExp('class="kd" style="color:' + MUTED + '">▲ 111 % vs\\. Sep<'));
     assert.doesNotMatch(r, /Ø-Preis/);
 });
 
@@ -157,7 +164,7 @@ test('kosten: early in the month the line shows the month just ended against las
     const r = rowOf(h, 'Sep');
     // September 2026: 19 € (47 kWh) vs. September 2025: 22 € (60 kWh)
     assert.match(r, new RegExp('class="kv" style="color:' + GREEN + '">19 €'));
-    assert.match(r, /▼ 14 % vs\. Sep 25 · 22 €/);
+    assert.match(r, />▼ 14 % vs\. Sep 25</);
     assert.match(r, /class="kb">abgeschlossen</);
     assert.match(r, /Verbrauch ▼ 22 % · Ø-Preis ▲ 10 %/);
     // 240 + (50 - 2) rest of October as last year + 80 + 100
