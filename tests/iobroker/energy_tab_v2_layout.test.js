@@ -138,6 +138,17 @@ test('preis: no "jetzt" and no window text inside the plot, the cheap window as 
     assert.match(h, /class="pcap"[^>]*>günstig \d{2}(:\d{2})?–\d{2}(:\d{2})? · Ø [\d,]+ €</);
 });
 
+// the cheapest four hours need not be cheap by the week's standard (owner, 2026-12-31): green words and a green
+// mark under a yellow curve contradicted it, so only the curve carries the tier colours
+test('preis: the cheapest window is marked in a neutral colour, whatever the curve above it says', () => {
+    const ctx = load({ forecast: Array.from({ length: 40 }, (_, i) => 0.4 + (i % 8) * 0.02) });
+    ctx.queryForecast();
+    const h = ctx.buildPrice();
+    assert.match(h, /class="pcap" style="color:#CCCCCC"/);
+    assert.match(h, /<rect [^>]*height="3"[^>]*fill="#CCCCCC"/);
+    assert.doesNotMatch(h, /<rect [^>]*height="3"[^>]*fill="#b5fb5b"/);
+});
+
 test('preis: without a future window there is no caption', () => {
     // a short forecast that has already passed: no 4 h window left
     const ctx = load({ forecast: Array.from({ length: 8 }, () => 0.45) });

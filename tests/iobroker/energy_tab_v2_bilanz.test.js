@@ -143,3 +143,24 @@ test('bilanz: "im Haus" always equals von SolarEdge + von Maxxisun as shown', ()
     assert.match(h, /von Maxxisun 0,9</);
     assert.match(h, /im Haus 2,1</);
 });
+
+// Tibber reports finished hours with a delay, so today's cost trails today's kWh beside it (owner, 2026-12-31)
+function costRow(h) { return h.slice(h.indexOf('Kosten heute')); }
+const TODAY = { energy_today_consumption: 4, energy_today_purchased: 3, 'tibber_states.energy_price_euro': 0.3 };
+
+test('bilanz: today\'s cost says up to when it is known, in Berlin time', () => {
+    const ctx = load('2026-12-31T10:40:00', Object.assign({ 'tibber_states.cost_this_day': 1.12 }, TODAY));
+    ctx.st[EN + 'tibber_states.cost_this_day'].lc = Date.parse('2026-12-31T10:15:10+01:00');
+    assert.match(costRow(ctx.buildBilanz()), />bis 10:15</);
+});
+
+test('bilanz: a cost that last changed yesterday carries no time of day', () => {
+    const ctx = load('2026-12-31T00:20:00', Object.assign({ 'tibber_states.cost_this_day': 3.05 }, TODAY));
+    ctx.st[EN + 'tibber_states.cost_this_day'].lc = Date.parse('2026-12-30T23:15:00+01:00');
+    assert.doesNotMatch(costRow(ctx.buildBilanz()), />bis /);
+});
+
+test('bilanz: without a cost from Tibber there is no "bis" either', () => {
+    const h = costRow(load('2026-12-31T10:40:00', TODAY).buildBilanz());
+    assert.doesNotMatch(h, />bis |NaN|undefined/);
+});

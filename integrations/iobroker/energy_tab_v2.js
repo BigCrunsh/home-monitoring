@@ -62,11 +62,6 @@ var CSS = `
 .et3 .stat .ss{font-size:12px;color:var(--muted);white-space:nowrap}
 /* price caption: the cheapest window, under the plot */
 .et3 .pcap{font-size:13px;font-weight:600;flex-shrink:0;margin-top:-4px}
-/* takeaway block (Tier-1 right, first column): where the month is heading */
-.et3 .take{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
-.et3 .take .tl{font-size:13px;color:var(--muted);white-space:nowrap}
-.et3 .take .tv{font-size:30px;font-weight:700;line-height:1;white-space:nowrap}
-.et3 .take .ts{font-size:13px;font-weight:600;white-space:nowrap}
 /* spectrum (price min-max, Overview component) */
 .et3 .spec{width:150px;display:flex;flex-direction:column;gap:3px}
 .et3 .spec .bar{height:5px;border-radius:3px;position:relative;
@@ -99,6 +94,7 @@ var CSS = `
 .et3 .kday .kv,.et3 .kyear .kv{font-size:18px}
 .et3 .kd{font-size:14px;font-weight:600;white-space:nowrap}
 .et3 .kb{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
+.et3 .kf{float:left;margin-left:-64px}
 .et3 .kk{font-size:12px;color:var(--muted);margin:-4px 0 0 64px;flex-shrink:0}
 /* 13-month chart, the card's main figure: past months muted, last year's month white,
    this month bisher solid inside its forecast tint; every bar carries its amount */
@@ -120,6 +116,7 @@ var CSS = `
 .et3 .brow{display:flex;align-items:baseline;gap:8px}
 .et3 .brow .bl{flex:1;font-size:15px;color:var(--muted)}
 .et3 .brow .bv{text-align:right;white-space:nowrap;flex-shrink:0}
+.et3 .bn.split{display:flex;justify-content:space-between}
 .et3 .bn{font-size:12px;color:var(--muted);white-space:nowrap;text-align:right;margin-top:-6px}
 `;
 
@@ -152,16 +149,6 @@ function cardH(title, badge) {
 }
 
 // ===== TIER 1: ENERGIEFLUSS · JETZT (1170x158) =====
-// the tab's one-line takeaway: where the month is heading, with the Kosten card's verdict
-function takeaway(b) {
-    var m = monthStats(b), month = MONTHS[b.getMonth()];
-    var early = m.prog == null, col = early ? TEXT : m.col;
-    var sub = !early && m.yoy ? change(m.pct) + ' vs. Vorjahr' : '&nbsp;';
-    return '<div class="take"><span class="tl">' + month + (early ? ' bisher' : ' auf Kurs') + '</span>'
-        + '<span class="tv" style="color:' + col + '">' + (early ? (m.cur != null ? Math.round(m.cur) : '–') : Math.round(m.prog))
-        + '<span class="u"> €</span></span>'
-        + '<span class="ts" style="color:' + col + '">' + sub + '</span></div>';
-}
 function buildFlow() {
     var prod = sNum(EN + 'power_production') || 0, haus = sNum(EN + 'power_consumption') || 0;
     var pur = sNum(EN + 'power_purchased') || 0, feed = sNum(EN + 'power_feedin') || 0;
@@ -185,7 +172,7 @@ function buildFlow() {
         { ico: 'battery', label: 'Maxxisun' + (mxWord ? ' · ' + mxWord : ''), val: maxxi, series: BLUE, col: enRoleCol(maxxi, maxxi < 0, 500) }
     ];
     var maxV = Math.max.apply(null, rows.map(function (r) { return Math.abs(r.val); }).concat([1]));
-    var flows = '<div class="flows" style="width:520px;flex-shrink:0;display:flex;flex-direction:column;justify-content:space-evenly;padding:0 4px">'
+    var flows = '<div class="flows" style="width:680px;flex-shrink:0;display:flex;flex-direction:column;justify-content:space-evenly;padding:0 4px">'
         + rows.map(function (r) {
             var frac = clamp01(Math.abs(r.val) / maxV) * 100;
             return '<div class="frow"><span class="fi">' + enIco(r.ico, r.series) + '</span>'
@@ -211,8 +198,7 @@ function buildFlow() {
         return '<div class="stat"><span class="sl">' + l + '</span><span class="sv" style="color:' + c + '">' + v
             + '<span class="u"> ' + u + '</span></span><span class="ss">' + s + '</span></div>';
     }
-    var stats = '<div class="stats" style="flex:1;display:grid;grid-template-columns:230px 200px 160px;justify-content:space-evenly;align-items:center">'
-        + takeaway(berlinNow())
+    var stats = '<div class="stats" style="flex:1;display:grid;grid-template-columns:200px 160px;justify-content:space-evenly;align-items:center">'
         + priceBlock
         + stat('Netto', netSign + comma(Math.abs(net), 2), '€/h', grid >= 0 ? 'Bezug' : 'Einspeisung', netCol)
         + '</div>';
@@ -278,6 +264,13 @@ function integrateTick() {
 // ===== TIER 2 RIGHT: HEUTE · BILANZ (642x188) — segmented balance bars left, autarky + cost right =====
 // One colour per quantity across the tab, the same as the curve: green = own solar, white = Haus,
 // blue = Akku (charged / drawn), amber = Netz.
+// Tibber reports finished hours with a delay: today's cost holds up to the moment it last changed
+function costKnownUntil() {
+    var s = getState(EN + 'tibber_states.cost_this_day');
+    if (!s || !s.lc || dayKeyBerlin(new Date(s.lc)) !== dayKeyBerlin()) return '';
+    var t = berlinParts(s.lc);
+    return 'bis ' + ('0' + t.h).slice(-2) + ':' + ('0' + t.m).slice(-2);
+}
 function buildBilanz() {
     var prod = sNum(EN + 'energy_today_production') || 0, cons = sNum(EN + 'energy_today_consumption') || 0;
     var pur = sNum(EN + 'energy_today_purchased') || 0, feed = sNum(EN + 'energy_today_feedin') || 0;
@@ -332,7 +325,8 @@ function buildBilanz() {
         + '<div class="bn">' + (avg ? 'Ø ' + avg.n + ' Tage: ' + avg.pct + ' %' : '&nbsp;') + '</div>'
         + '<div class="brow"><span class="bl">Kosten heute</span>'
         + '<span class="bv" style="font-size:16px;font-weight:600;color:' + TEXT + '">' + eur2(bezahlt) + '</span></div>'
-        + '<div class="bn">' + (gespart != null && gespart > 0.005 ? '<span style="color:' + GREEN + ';font-weight:600">' + eur2(gespart) + ' gespart</span>' : '&nbsp;') + '</div>'
+        + '<div class="bn split"><span>' + (costKnownUntil() || '&nbsp;') + '</span>'
+        + (gespart != null && gespart > 0.005 ? '<span style="color:' + GREEN + ';font-weight:600">' + eur2(gespart) + ' gespart</span>' : '') + '</div>'
         + '</div></div></div>';
     return fo(642, 188, body);
 }
@@ -514,13 +508,14 @@ function buildPrice() {
         var sum = 0; for (var q = s; q < s + WINQ; q++) sum += rows[q].total;
         if (sum / WINQ < bestAvg) { bestAvg = sum / WINQ; bestI = s; }
     }
-    // the cheapest window is marked on the time axis; its words go into a caption under the plot
+    // the cheapest window is marked on the time axis; its words go into a caption under the plot. Neutral:
+    // the cheapest hours of an expensive day are not green on the curve either
     var cheap = '', caption = '';
     if (bestI >= 0) {
         var cx0 = qx(rows[bestI].ts), cx1 = qx(rows[bestI].ts + WINQ * 900e3);
         var b0 = berlinParts(rows[bestI].ts), b1 = berlinParts(rows[bestI].ts + WINQ * 900e3);
-        cheap = '<rect x="' + cx0.toFixed(0) + '" y="' + (SY0 + SH + 21) + '" width="' + (cx1 - cx0).toFixed(0) + '" height="3" rx="1.5" fill="' + GREEN + '"/>';
-        caption = '<div class="pcap" style="color:' + GREEN + '">günstig '
+        cheap = '<rect x="' + cx0.toFixed(0) + '" y="' + (SY0 + SH + 21) + '" width="' + (cx1 - cx0).toFixed(0) + '" height="3" rx="1.5" fill="' + TEXT + '"/>';
+        caption = '<div class="pcap" style="color:' + TEXT + '">günstig '
             + ('0' + b0.h).slice(-2) + (b0.m ? ':' + ('0' + b0.m).slice(-2) : '') + '–'
             + ('0' + b1.h).slice(-2) + (b1.m ? ':' + ('0' + b1.m).slice(-2) : '') + ' · Ø ' + comma(bestAvg, 2) + ' €</div>';
     }
@@ -569,7 +564,6 @@ function queryMonthHistory() {
                     HIST = hist;
                     HIST_KEY = key;
                     setState(EN + 'et3_period', buildPeriod(), true);
-                    setState(EN + 'et3_flow', buildFlow(), true);   // the takeaway needs last year's month
                 });
         })(key - back);
     }
@@ -599,14 +593,12 @@ function verdictCol(prog, prev) { return prog < prev ? GREEN : (prog > prev * 1.
 function change(pct) { return pct === 0 ? '± 0 %' : (pct > 0 ? '▲ ' : '▼ ') + Math.abs(pct) + ' %'; }
 function pctOf(now, before) { return Math.round((now / before - 1) * 100); }
 
-// the month in one place: the Kosten card and the Energiefluss headline read the same verdict
 // a month's cost (and kWh) judged against the same month a year earlier: verdict colour, change, and
 // whether usage or the average price moved it
 function judgeYoY(s, mk, cost, kwh, ly) {
     s.col = verdictCol(cost, ly.cost);
     s.deltaCol = s.col;
-    s.pct = pctOf(cost, ly.cost);
-    s.delta = change(s.pct) + ' vs. ' + shortMonth(mk) + ' ' + String((Math.floor(mk / 12) - 1) % 100) + ' · ' + eur0(ly.cost);
+    s.delta = change(pctOf(cost, ly.cost)) + ' vs. ' + shortMonth(mk) + ' ' + String((Math.floor(mk / 12) - 1) % 100) + ' · ' + eur0(ly.cost);
     if (kwh != null && kwh > 0 && ly.kwh != null && ly.kwh > 0) {
         s.usage = 'Verbrauch ' + change(pctOf(kwh, ly.kwh)) + ' · Ø-Preis ' + change(pctOf(cost / kwh, ly.cost / ly.kwh));
     }
@@ -627,7 +619,6 @@ function monthStats(b) {
     var s = { key: key, cur: cur, prog: prog, col: TEXT, deltaCol: LBL, delta: '', usage: '' };
     if (ly.cost != null && ly.cost > 0.01) {
         s.prev = ly.cost;
-        s.yoy = true;
         if (prog != null) {
             judgeYoY(s, key, prog, kwhProg, ly);
             s.mom = vsMonthBefore(key, prog, b);
@@ -686,6 +677,11 @@ function costLine(cls, label, s) {
         + (s.delta ? '<span class="kd" style="color:' + s.deltaCol + '">' + s.delta + '</span>' : '')
         + '<span class="kb">' + (s.ended ? 'abgeschlossen' : 'bisher ' + eur0(s.cur)) + '</span></div>';
 }
+// under the month: what its figure is (a forecast, until the month has ended) and what moved it
+function usageLine(s) {
+    var forecast = s.prog != null && !s.ended ? '<span class="kf">Prognose</span>' : '';
+    return forecast || s.usage ? '<div class="kk">' + forecast + (s.usage || '&nbsp;') + '</div>' : '';
+}
 // yesterday against the day before; left out until Tibber has reported yesterday (it repeats the day before until then)
 function dayLine() {
     var today = dayKeyBerlin(new Date()), yesterday = reportedOn(today), before = reportedOn(dayKeyBefore(today));
@@ -732,7 +728,7 @@ function buildPeriod() {
     var top = (m.prog == null && endedMonthStats(b)) || m;
     var body = '<div class="card">' + cardH('Kosten · Netzbezug', 'Energie ohne Grundgebühr')
         + costLine('ksum', shortMonth(top.key), top)
-        + (top.usage ? '<div class="kk">' + top.usage + '</div>' : '')
+        + usageLine(top)
         + (top.mom ? '<div class="kk">' + top.mom + '</div>' : '')
         + monthChart(b, m, top.key - 12)
         + dayLine()

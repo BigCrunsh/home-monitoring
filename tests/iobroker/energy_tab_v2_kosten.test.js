@@ -166,6 +166,22 @@ test('kosten: early in the month the line shows the month just ended against las
     assert.match(rowOf(h, '2026'), />468 €/);
 });
 
+// the 126 € beside "bisher 124 €" did not say what it is (owner, 2026-12-31: name the forecast, but short)
+test('kosten: the running month\'s figure is named a forecast', () => {
+    const r = rowOf(booted('2026-10-16T12:00:00', NOW, HISTORY).buildPeriod(), 'Okt');
+    assert.match(r, /<div class="kk"><span class="kf">Prognose<\/span>Verbrauch /);
+});
+
+test('kosten: without last year\'s month the forecast is still named', () => {
+    const r = rowOf(booted('2026-10-16T12:00:00', NOW, {}).buildPeriod(), 'Okt');
+    assert.match(r, /class="kf">Prognose</);
+});
+
+test('kosten: a month that has ended is no forecast', () => {
+    const h = booted('2026-10-02T06:00:00', Object.assign({}, NOW, { cost_this_month: 2 }), HISTORY).buildPeriod();
+    assert.doesNotMatch(rowOf(h, 'Sep'), /Prognose/);
+});
+
 test('kosten: while the line shows the ended month, the white bar and the dashed line mark its year-ago month', () => {
     const h = booted('2026-10-02T06:00:00', Object.assign({}, NOW, { cost_this_month: 2 }), HISTORY).buildPeriod();
     // September 2025 (22 €) is the comparison now, not October 2025 (50 €)
