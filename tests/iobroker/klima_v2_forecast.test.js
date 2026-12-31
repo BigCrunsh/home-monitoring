@@ -97,3 +97,50 @@ test('forecast: an hour without a temperature shows a dash beside its clock hour
         assert.match(c, /Uhr</);
     });
 });
+
+// the weather service has no night symbols: a clear 19 o'clock showed a sun (owner, 2026-12-31)
+const SUN = { 'javascript.0.sunrise': '08:18', 'javascript.0.sunset': '16:01' };
+const art = (html) => (html.match(/galeria1\/(\d+)\.png/) || [])[1];
+
+test('forecast: a clear night hour is a moon, without a sun', () => {
+    const h = loadKlima(SUN).hourImg(1, 19);
+    assert.match(h, /🌙/);
+    assert.doesNotMatch(h, /<img/);
+});
+
+test('forecast: at night every symbol with a sun becomes a moon behind the same weather without sun', () => {
+    const k = loadKlima(SUN);
+    const sunless = { 2: 4, 3: 4, 5: 7, 6: 7, 8: 10, 9: 10, 11: 13, 12: 13, 14: 16, 15: 16, 17: 19, 18: 19, 20: 22, 21: 22 };
+    Object.keys(sunless).forEach((sym) => {
+        const h = k.hourImg(Number(sym), 23);
+        assert.match(h, /🌙/, 'symbol ' + sym);
+        assert.equal(art(h), String(sunless[sym]), 'symbol ' + sym);
+    });
+});
+
+test('forecast: an overcast night shows no moon', () => {
+    const k = loadKlima(SUN);
+    [4, 7, 10, 13, 16, 19, 22].forEach((sym) => {
+        const h = k.hourImg(sym, 2);
+        assert.doesNotMatch(h, /🌙/);
+        assert.equal(art(h), String(sym));
+    });
+});
+
+test('forecast: night runs from sunset to sunrise', () => {
+    const k = loadKlima(SUN);
+    const isNight = (hour) => /🌙/.test(k.hourImg(1, hour));
+    assert.deepEqual([0, 8, 9, 16, 17, 23].map(isNight), [true, true, false, false, true, true]);
+});
+
+test('forecast: without sunrise and sunset the day symbol stays', () => {
+    [{}, { 'javascript.0.sunrise': '–', 'javascript.0.sunset': '–' }].forEach((states) => {
+        const h = loadKlima(states).hourImg(1, 23);
+        assert.doesNotMatch(h, /🌙/);
+        assert.equal(art(h), '1');
+    });
+});
+
+test('forecast: a missing symbol draws neither moon nor image', () => {
+    assert.doesNotMatch(loadKlima(SUN).hourImg(null, 23), /🌙|<img|NaN/);
+});

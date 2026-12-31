@@ -78,6 +78,9 @@ var CSS_BASE = `
 .mv2 .hcell .hlab{grid-column:1 / 3; font-size:var(--t-cap); color:var(--muted); text-align:center; white-space:nowrap}
 .mv2 .hcell .hlab b{color:var(--text); font-weight:600}
 .mv2 .hcell img{display:block; width:34px; height:34px; object-fit:contain}
+.mv2 .hcell .night{position:relative; width:34px; height:34px; font-size:26px; line-height:34px; text-align:center}
+.mv2 .hcell .night.cloudy{font-size:21px; line-height:22px; text-align:right}
+.mv2 .hcell .night img{position:absolute; left:-1px; bottom:-2px; width:29px; height:29px}
 .mv2 .hcell .htemp{font-size:20px; font-weight:600; line-height:1}
 .mv2 .fc{flex:1; display:grid; grid-auto-rows:minmax(0,1fr)}
 .mv2 .fcrow{display:grid; grid-template-columns:60px 44px auto 1fr auto; gap:var(--s3); align-items:center; border-top:1px solid var(--border); padding:0 2px}
@@ -426,11 +429,23 @@ function nextHours(count) {
     return hours;
 }
 
+function isNight(hour) {
+    var rise = sStr('javascript.0.sunrise'), set = sStr('javascript.0.sunset'), clock = pad2(hour) + ':00';
+    return /^\d\d:/.test(rise) && /^\d\d:/.test(set) && (clock < rise || clock >= set);
+}
+// the weather service only draws days. Its symbols after the plain sun (1) come in threes, the same weather
+// with sun, less sun and no sun (2 3 4, 5 6 7, ...): at night the third one stands in front of a moon
+function hourImg(sym, hour) {
+    if (sym == null) return '<span></span>';
+    var sunless = Math.ceil((sym - 1) / 3) * 3 + 1;
+    if (!isNight(hour) || (sym !== 1 && sym === sunless)) return wxImg(sym);
+    return sym === 1 ? '<div class="night">🌙</div>' : '<div class="night cloudy">🌙' + wxImg(sunless) + '</div>';
+}
 function buildHourly() {
     return '<div class="hourly">' + HOURS_AHEAD.map(function (n) {
         var f = hourFC(n);
         return '<div class="hcell"><div class="hlab"><span>+' + n + ' h</span>' + (f ? ' · <b>' + f.hour + ' Uhr</b>' : '') + '</div>'
-            + (f && f.sym != null ? wxImg(f.sym) : '<span></span>')
+            + hourImg(f && f.sym, f && f.hour)
             + (f && f.temp != null ? '<div class="htemp" style="color:' + comfortCol(f.temp) + '">' + Math.round(f.temp) + '°</div>' : '<div class="htemp">–</div>')
             + '</div>';
     }).join('') + '</div>';
