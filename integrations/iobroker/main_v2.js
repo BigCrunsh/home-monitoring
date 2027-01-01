@@ -123,6 +123,7 @@ var CSS_BASE = `
 .mv2 .fuel .fname{font-size:18px; font-weight:600; white-space:nowrap}
 .mv2 .fuel .price{display:flex; align-items:flex-start; line-height:1; white-space:nowrap}
 .mv2 .fuel .pnum{font-size:40px; font-weight:600; line-height:.85}
+.mv2 .fuel .shut{font-size:16px; font-weight:500; line-height:34px}
 .mv2 .fuel .psup{display:flex; flex-direction:column; align-items:flex-start; margin-left:2px}
 .mv2 .fuel .p3{font-size:18px; font-weight:600; line-height:1}
 .mv2 .fuel .punit{font-size:12px; color:var(--muted); font-weight:500; margin-top:2px}
@@ -282,7 +283,8 @@ function priceBand(price, p20, p80) {
 // q = {min,max,p20,p50,p80}: gradient transitions + knob come from vis_card (vcSpectrum*), so the
 // bar's colour under the knob agrees with priceBand's verdict. CSS background is the fallback only.
 function spectrum(price, q) {
-    return '<div class="spectrum"><div class="bar" style="background:' + vcSpectrumGradient(PAL, q) + '"><div class="knob" style="left:' + vcSpectrumKnobPct(price, q).toFixed(0) + '%"></div></div>'
+    var knob = price == null ? '' : '<div class="knob" style="left:' + vcSpectrumKnobPct(price, q).toFixed(0) + '%"></div>';
+    return '<div class="spectrum"><div class="bar" style="background:' + vcSpectrumGradient(PAL, q) + '">' + knob + '</div>'
         + '<div class="mmrow"><span class="lo num">' + comma(q.min, 2) + '</span><span class="hi num">' + comma(q.max, 2) + '</span></div></div>';
 }
 
@@ -438,22 +440,26 @@ function buildWoche() {
 }
 
 // ===== TANKEN =====
-function buildFuel(name, feedOid, base) {
-    var price = sNum(feedOid), p20 = sNum(base + '_p20'), p80 = sNum(base + '_p80'),
+var STATION = 'tankerkoenig.0.stations.1.';
+function buildFuel(name, fuel) {
+    var base = 'javascript.0.tankerkoenig_quantiles.' + fuel;
+    // a closed station, or one without this fuel, is delivered with the price 0
+    var closed = sStr(STATION + 'status') === 'closed', feed = sNum(STATION + fuel + '.feed');
+    var price = !closed && feed > 0 ? feed : null, p20 = sNum(base + '_p20'), p80 = sNum(base + '_p80'),
         mn = sNum(base + '_min'), mx = sNum(base + '_max');
     var pb = priceBand(price, p20, p80), col = pb.col;
     // knob: low price = left/green, high = right/red. Labels show actual 14-day min/max.
     var q = { min: mn, max: mx, p20: p20, p50: sNum(base + '_p50'), p80: p80 };
     var h = '<div class="fuel">';
     h += '<div class="finfo"><span class="fname">' + name + '</span>'
-        + '<div class="price" style="color:' + col + '">' + priceSuper(price) + '</div></div>';
+        + '<div class="price" style="color:' + col + '">' + (closed ? '<span class="shut">geschlossen</span>' : priceSuper(price)) + '</div></div>';
     h += spectrum(price, q);
     return h + '</div>';
 }
 function buildTanken() {
     return '<div class="card tanken"><div class="card-body"><div class="fuels">'
-        + buildFuel('Diesel', 'tankerkoenig.0.stations.1.diesel.feed', 'javascript.0.tankerkoenig_quantiles.diesel')
-        + buildFuel('E10', 'tankerkoenig.0.stations.1.e10.feed', 'javascript.0.tankerkoenig_quantiles.e10')
+        + buildFuel('Diesel', 'diesel')
+        + buildFuel('E10', 'e10')
         + '</div></div></div>';
 }
 
@@ -748,7 +754,7 @@ ROOMS.forEach(function (r) {
 });
 VC_CLIM.triggers.concat([
  EN + 'sunrise', EN + 'sunset', EN + 'day_length_change_week', EN + 'moonrise', EN + 'moonset', EN + 'moon_phase',
- 'tankerkoenig.0.stations.1.diesel.feed', 'tankerkoenig.0.stations.1.e10.feed', 'ical.0.data.table']).forEach(function (id) {
+ STATION + 'status', STATION + 'diesel.feed', STATION + 'e10.feed', 'ical.0.data.table']).forEach(function (id) {
     on({ id: id, change: 'ne' }, publish);
 });
 ['power_production', 'power_maxxisun', 'power_feedin', 'power_purchased', 'power_consumption', 'rate_autarky', 'rate_selfconsumption', 'power_data_stale'].forEach(function (s) {

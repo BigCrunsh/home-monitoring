@@ -58,3 +58,42 @@ test('tanken: a new E10 price or band redraws the card, an E5 one no longer does
     [FEED + 'e10.feed', BAND + 'e10_p20', BAND + 'e10_max'].forEach((id) => assert.ok(subscribed.includes(id), id));
     assert.ok(!subscribed.some((id) => /\.e5[._]/.test(id)));
 });
+
+// a closed station is reported with the price 0: the card showed "0,00 €/l" in green (owner, 2026-12-31)
+const closed = { [FEED + 'status']: 'closed', [FEED + 'diesel.feed']: 0, [FEED + 'e10.feed']: 0, ...band('diesel', 2.00, 2.10), ...band('e10', 1.70, 1.80) };
+
+test('tanken: a closed station says so instead of a price of zero', () => {
+    const ctx = load(closed), html = ctx.buildTanken();
+    ['Diesel', 'E10'].forEach((name) => {
+        const block = fuel(html, name);
+        assert.match(block, />geschlossen</);
+        assert.doesNotMatch(block, /0,00|€\/l|class="knob"/);
+        assert.equal(priceColor(block), ctx.priceBand(null, 1, 2).col);
+    });
+});
+
+test('tanken: a closed station keeps the 14-day range', () => {
+    assert.match(fuel(load(closed).buildTanken(), 'E10'), />1,65<[\s\S]*>1,85</);
+});
+
+test('tanken: a closed station shows no price even if an old one is still there', () => {
+    const block = fuel(load({ ...closed, [FEED + 'e10.feed']: 1.75 }).buildTanken(), 'E10');
+    assert.match(block, />geschlossen</);
+    assert.doesNotMatch(block, /class="pnum/);
+});
+
+test('tanken: an open station without this fuel shows a dash, not zero', () => {
+    const block = fuel(load({ ...closed, [FEED + 'status']: 'open' }).buildTanken(), 'E10');
+    assert.match(block, />–</);
+    assert.doesNotMatch(block, /0,00|geschlossen|class="knob"/);
+});
+
+test('tanken: an open station shows its price with the marker on the range', () => {
+    const block = fuel(load({ ...closed, [FEED + 'status']: 'open', [FEED + 'e10.feed']: 1.759 }).buildTanken(), 'E10');
+    assert.match(block, />1,75</);
+    assert.match(block, /class="knob"/);
+});
+
+test('tanken: opening and closing redraws the card', () => {
+    assert.ok(load({}).subscribed.includes(FEED + 'status'));
+});
